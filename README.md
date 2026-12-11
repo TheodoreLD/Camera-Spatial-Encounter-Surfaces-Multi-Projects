@@ -3,10 +3,9 @@
 This repository contains a 2023-2024 camera-trap modelling project focused on
 the spatial pattern of wolf and human relative encounter frequency. The analyses model
 independent detections recorded by camera traps using Bayesian count models
-with INLA-SPDE spatial random fields. Active camera-days are used as exposure,
-calendar month is included as a fixed temporal control, and outputs are
-relative encounter-frequency surfaces expressed as expected independent
-events per 100 camera-days across the sampled survey-year period.
+with INLA-SPDE spatial random fields. All models use active camera-days as exposure.
+The multi-month models include calendar month as a fixed effect. Each map gives
+the expected number of independent events per 100 camera-days over its survey period.
 
 ## Project
 

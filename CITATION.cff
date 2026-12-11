@@ -7,7 +7,7 @@ abstract: >-
   camera-specific Bayesian count models (road-camera 2023 negative-binomial,
   road-camera 2024 zero-inflated negative-binomial, forest-camera 2024
   negative-binomial) share a single analysis library and produce
-  effort-weighted, annualized encounter-frequency surfaces with matching
+  effort-weighted encounter-frequency surfaces for the sampled months with matching
   diagnostics, model comparison, and sensitivity analyses. The same pipeline
   additionally produces two human-activity companion surfaces (people and
   vehicles) on the road-camera surveys as a relative human-disturbance index,
@@ -28,7 +28,7 @@ keywords:
   - encounter frequency
   - human disturbance
 license: CC-BY-4.0
-repository-code: "https://github.com/TheodoreLD/Camera-Spatial-Encounter-Surfaces-2023-2024"
-url: "https://github.com/TheodoreLD/Camera-Spatial-Encounter-Surfaces-2023-2024"
+repository-code: "https://github.com/TheodoreLD/Camera-Spatial-Encounter-Surfaces-Multi-Projects"
+url: "https://github.com/TheodoreLD/Camera-Spatial-Encounter-Surfaces-Multi-Projects"
 version: "1.1.0"
 date-released: "2026-08-04"
