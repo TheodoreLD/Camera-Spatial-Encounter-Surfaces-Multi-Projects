@@ -22,7 +22,11 @@ joint_rate_design <- function(model_dat, settings) {
       any(!is.finite(effort)) || any(effort <= 0)) {
     stop("Survey-period weighting requires valid months and positive camera-days.")
   }
-  totals <- tapply(effort, months, sum)
+  # A validation fold can lack effort in a prespecified design month. Its
+  # coefficient remains in the fitted design and contributes zero survey weight.
+  design_months <- if (is.null(settings$design_months)) sort(unique(months)) else settings$design_months
+  if (anyDuplicated(design_months) || !all(months %in% design_months)) stop("Invalid month design.")
+  totals <- tapply(effort, factor(months, levels = design_months), sum, default = 0)
   ref <- settings$month_reference
   if (is.null(ref)) ref <- names(totals)[1L]
   if (length(ref) != 1L || is.na(ref) || !ref %in% names(totals)) {
@@ -272,26 +276,28 @@ joint_rate_map_summary <- function(fit, mesh, pred_xy, model_dat, settings, fami
   projection <- projection[, node_ids, drop = FALSE]
   draws <- joint_rate_draw_components(fit, model_dat, settings, family, nsim,
                                       seed, sample_batch, n_vertices, samples, node_ids)
-  columns <- c("mean", "sd", "cv", "q025", "q975", "prob_above_baseline")
+  # At unsampled locations an exponential field-SD prior can give infinite rate
+  # moments. Pointwise quantiles and exceedance probabilities remain defined.
+  columns <- c("median", "q025", "q975", "interval_width", "relative_interval_width",
+               "prob_above_baseline")
   if (!is.null(nonspatial_draws)) columns <- c(columns, "prob_above_nonspatial")
   out <- matrix(NA_real_, nrow(pred_xy), length(columns), dimnames = list(NULL, columns))
   for (start in seq.int(1L, nrow(out), by = chunk_cells)) {
     rows <- seq.int(start, min(nrow(out), start + as.double(chunk_cells) - 1))
     spatial <- as.matrix(projection[rows, , drop = FALSE] %*% draws$field)
-    rate <- exp(sweep(spatial, 2L, draws$log_baseline, "+"))
-    if (any(!is.finite(rate)) || any(rate <= 0)) {
-      stop("Unrepresentable posterior rate in grid tile beginning at cell ", start, ".")
-    }
-    means <- rowMeans(rate)
-    sds <- matrixStats::rowSds(rate)
-    bounds <- matrixStats::rowQuantiles(rate, probs = c(0.025, 0.975), drop = FALSE)
-    out[rows, "mean"] <- means
-    out[rows, "sd"] <- sds
-    out[rows, "cv"] <- sds / means
-    out[rows, c("q025", "q975")] <- bounds
+    log_rate <- sweep(spatial, 2L, draws$log_baseline, "+")
+    if (any(!is.finite(log_rate))) stop("Non-finite log-rate draw at grid cell ", start, ".")
+    # Order statistics commute with exponentiation and avoid exponentiating extreme tails.
+    bounds <- exp(matrixStats::rowQuantiles(log_rate, probs = c(0.025, 0.5, 0.975),
+                                            type = 1L, drop = FALSE))
+    if (any(!is.finite(bounds)) || any(bounds <= 0)) stop("Unrepresentable rate quantile at grid cell ", start, ".")
+    out[rows, c("q025", "median", "q975")] <- bounds
+    width <- bounds[, 3L] - bounds[, 1L]
+    out[rows, "interval_width"] <- width
+    out[rows, "relative_interval_width"] <- width / bounds[, 2L]
     out[rows, "prob_above_baseline"] <- rowMeans(spatial > 0)
     if (!is.null(nonspatial_draws)) {
-      out[rows, "prob_above_nonspatial"] <- rowMeans(sweep(rate, 2L, nonspatial_draws, ">"))
+      out[rows, "prob_above_nonspatial"] <- rowMeans(sweep(log_rate, 2L, log(nonspatial_draws), ">"))
     }
   }
   if (any(!is.finite(out))) stop("Non-finite joint posterior map summary.")

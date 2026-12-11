@@ -58,10 +58,10 @@ hotspot_mc_lower <- function(p, n) {
 }
 
 hotspot_screen <- function(x, nsim, rank_fraction, probability_cut) {
-  if (!all(c("mean", "prob_above_nonspatial") %in% names(x))) {
-    stop("Each summary must include mean and prob_above_nonspatial.")
+  if (!all(c("median", "prob_above_nonspatial") %in% names(x))) {
+    stop("Each summary must include median and prob_above_nonspatial.")
   }
-  m <- x$mean
+  m <- x$median
   p <- x$prob_above_nonspatial
   if (!length(m) || !all(is.finite(m) & m >= 0 & is.finite(p) & p >= 0 & p <= 1)) {
     stop("Non-finite or invalid hotspot posterior summaries on the common grid.")
@@ -118,7 +118,7 @@ hotspot_area_table <- function(regions, reference_ids, core, xy, area_km2, label
 
 # cached_summaries is optional. Its named elements are produced by projecting
 # fits made elsewhere in THIS run on the identical grid with the same baseline
-# draws, nsim and spatial seed. Each element needs only mean and
+# draws, nsim and spatial seed. Each element needs only median and
 # prob_above_nonspatial. get_variant_summary(key) may retrieve them lazily
 # from a per-run cache; missing keys return NULL. The reference may be passed
 # separately. A failed fit or projector aborts the survey's final decision.
@@ -175,14 +175,14 @@ run_hotspot_stability <- function(model_dat, settings, family, pred_sf, final_fi
     }
     if (nrow(x) != n) stop("Hotspot projection grid size mismatch for ", nm)
     a <- hotspot_screen(x, nsim, rank_fraction, probability_cut)
-    if (nm == "reference") ref <- list(top = a$top, strong = a$strong, mean = x$mean)
+    if (nm == "reference") ref <- list(top = a$top, strong = a$strong, median = x$median)
     min_prob <- pmin(min_prob, x$prob_above_nonspatial)
     top_count <- top_count + a$top
     strong_count <- strong_count + a$strong
     union <- sum(ref$top | a$top)
     strong_union <- sum(ref$strong | a$strong)
-    rho <- if (length(unique(ref$mean)) > 1 && length(unique(x$mean)) > 1) {
-      stats::cor(ref$mean, x$mean, method = "spearman")
+    rho <- if (length(unique(ref$median)) > 1 && length(unique(x$median)) > 1) {
+      stats::cor(ref$median, x$median, method = "spearman")
     } else NA_real_
     stats_rows[[nm]] <- data.frame(
       unique_scenario = nm, grid_cells = n, rate_cut_per100 = a$threshold,
@@ -227,7 +227,7 @@ run_hotspot_stability <- function(model_dat, settings, family, pred_sf, final_fi
   writeLines(c(
     sprintf("Common grid: %d cells, %d distinct model specifications. Repeated settings count once.", n, total),
     sprintf("Region centroids are grid-cell-centre averages in EPSG:%s, in metres; each cell covers %.6f square km.", sf::st_crs(pred_sf)$epsg, area_km2),
-    sprintf("For each fit the upper %.1f%% of grid-cell posterior mean rates are candidates (ties at the cutoff included).", 100 * rank_fraction),
+    sprintf("For each fit the upper %.1f%% of grid-cell posterior median rates are candidates (ties at the cutoff included).", 100 * rank_fraction),
     "Baseline is a separately fitted full-survey intercept and observed-month model with the reference likelihood, reference priors and survey effort weights.",
     sprintf("Nonspatial rate per 100 camera-days: mean %.4f, median %.4f, 95%% credible interval %.4f to %.4f.", baseline[1], baseline[3], baseline[2], baseline[4]),
     "Probability is a descriptive product-of-posteriors comparison using independent draws from two models fitted to the same observations. Predictive skill is evaluated separately in held-out spatial blocks.",

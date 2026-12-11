@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # The forest flat file supplies deployment dates, sites and event IDs. The
 # negative-binomial model accounts for camera effort and calendar month. Joint
-# posterior draws produce the survey-period mean, SD, CV and 95% credible limits
+# posterior draws produce the survey-period median, interval widths and 95% credible limits
 # on the 60 m grid. Matched spatial folds assess predictive gain, and the hotspot
 # analysis compares cells across priors and meshes.
 #
