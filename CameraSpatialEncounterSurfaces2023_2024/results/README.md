@@ -53,7 +53,7 @@ Every sensitivity fit uses the same geographic grid and survey-period target. Id
 | --- | --- |
 | `_matched_spatial_block_cv_scores.csv` | Spatial and nonspatial scores on matched geographic folds, with per-fold and pooled summaries for deployment-month rows and cameras. Compare predictive density, RMSE, predictive interval coverage, width and interval score. The camera scores include within-fold rank correlation, top-quarter recovery and pairwise concordance. Check effective-draw counts when interpreting predictive densities. |
 | `_training_hotspot_validation.csv` | Held-out cameras, effort and observed counts inside training-selected upper-decile cells and in the rest of the training footprint, by fold and pooled. |
-| `_input_audit.csv` | Aggregate reconciliation of input events and modeled effort. |
+| `_input_audit.csv` | Aggregate reconciliation of input and modeled event counts. The forest audit also reports overlapping deployment-days. The run manifest and monthly summary report modeled effort. |
 | `_final_spatial_block_cv_summary.csv` | Selected pooled spatial-model metrics. Use the matched scores table for both models and individual geographic folds. |
 | `_validation_report.txt`, `_run_manifest.csv` | Run-level sample sizes, model, diagnostic gate and profile. |
 | `_model_comparison.csv`, `_model_comparison_report.txt`, `_model_choice_report.txt` | Candidate likelihoods, WAIC, DIC, CPO failure rate and the rationale for the selected family. |
