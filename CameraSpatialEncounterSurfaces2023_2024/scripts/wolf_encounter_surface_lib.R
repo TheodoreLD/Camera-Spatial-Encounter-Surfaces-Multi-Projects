@@ -1079,51 +1079,31 @@ extract_eta_matrix <- function(samples, stack_index, expected_n_stack = NULL) {
   if (is.null(dim(out))) out <- matrix(out, nrow = length(stack_index))
   out
 }
-
-# Extract a hyperparameter vector across posterior samples, with a fallback value.
-sample_hyper_vector <- function(samples, pattern, fallback, transform = identity) {
+# The public INLA sampler is called with intern=FALSE. Every likelihood draw
+# must supply its single named parameter on the natural scale.
+sample_hyper_vector <- function(samples, pattern) {
   vapply(samples, function(s) {
     hp <- s$hyperpar
-    if (!is.null(hp) && length(hp)) {
-      i <- grep(pattern, names(hp), ignore.case = TRUE)
-      if (length(i)) {
-        val <- as.numeric(hp[i[[1]]])
-        val <- transform(val)
-        if (is.finite(val)) return(val)
-      }
+    i <- grep(pattern, names(hp), ignore.case = TRUE)
+    if (length(i) != 1L || !is.numeric(hp) || !is.finite(hp[[i]])) {
+      stop("Missing, ambiguous or non-finite natural-scale hyperparameter matching ", pattern, ".")
     }
-    fallback
-  }, numeric(1))
+    unname(hp[[i]])
+  }, numeric(1L))
 }
 
-# Extract zero-inflation probability draws across posterior samples.
 extract_pi_samples <- function(fit, samples, family) {
   if (!is_zi(family)) return(rep(0, length(samples)))
-  fallback <- hyp_point(fit, PAT_ZPROB)
-  if (!is.finite(fallback)) fallback <- plogis(PRIOR_ZI_LOGIT_MEAN)
-  p <- sample_hyper_vector(samples, PAT_ZPROB, fallback)
-
-  # If samples accidentally came back on logit scale, transform them. This branch
-  # is intentionally conservative and only triggers for values outside [0, 1].
-  if (any(is.finite(p) & (p < 0 | p > 1))) {
-    p <- plogis(p)
-  }
-  pmin(pmax(p, 0), 1)
+  p <- sample_hyper_vector(samples, "^zero[- ]probability parameter for zero[- ]inflated")
+  if (any(p < 0 | p >= 1)) stop("Invalid natural-scale structural-zero probability draw.")
+  p
 }
 
-# Extract NB size draws across posterior samples.
 extract_size_samples <- function(fit, samples, family) {
   if (!is_nb(family)) return(rep(NA_real_, length(samples)))
-  fallback <- nb_size_point(fit)
-  if (!is.finite(fallback) || fallback <= 0) fallback <- 1e6
-  s <- sample_hyper_vector(samples, PAT_NB_SIZE, fallback)
-
-  # If samples accidentally came back on log-size scale, exponentiate values that
-  # look like internal-scale log(size). This is a fallback only.
-  if (median(s, na.rm = TRUE) < 0 || any(s <= 0, na.rm = TRUE)) {
-    s <- exp(s)
-  }
-  fam_nb_size(s)
+  size <- sample_hyper_vector(samples, "^size for (the )?nbinomial")
+  if (any(size <= 0)) stop("Invalid natural-scale negative-binomial size draw.")
+  size
 }
 
 # Build per-row posterior draws of mean, variance, and fitted counts from samples.
@@ -1219,16 +1199,6 @@ summarise_ppc_simulations <- function(sim, model_dat, method) {
 
   list(summary = summary, row_pit = row_pit, camera_pit = cam_pit,
        sim = sim, sim_camera = sim_camera, nsim = nsim)
-}
-
-# Kolmogorov-Smirnov p-value testing PIT values against uniformity.
-ks_uniform_p_value <- function(pit) {
-  pit <- pit[is.finite(pit)]
-  if (length(pit) < 5) return(NA_real_)
-  suppressWarnings(tryCatch(
-    ks.test(pit, "punif")$p.value,
-    error = function(e) NA_real_
-  ))
 }
 
 # Two-sided permutation test of residual spatial autocorrelation (Moran I).
@@ -1404,8 +1374,9 @@ compute_diagnostics <- function(fit, samples, model_dat, obs_index, camera_sf,
     moran_expected = moran$expected,
     moran_p = moran$p_value,
     moran_alternative = moran$alternative,
-    ppc_pit_ks_row = ks_uniform_p_value(ppc$row_pit),
-    ppc_pit_ks_camera = ks_uniform_p_value(ppc$camera_pit),
+    # Retain legacy keys for callers. In-sample posterior PITs share fitted effects.
+    ppc_pit_ks_row = NA_real_,
+    ppc_pit_ks_camera = NA_real_,
     pit_mean_row = mean(ppc$row_pit, na.rm = TRUE),
     pit_mean_camera = mean(ppc$camera_pit, na.rm = TRUE),
     ppc_method = "joint_posterior",
@@ -1627,7 +1598,7 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
                     "_temporal_within_camera_lag_correlation.csv"))
   )
 
-  lag1 <- lag_pairs %>% filter(lag == 1L)
+  lag1 <- if (nrow(lag_pairs)) lag_pairs %>% filter(lag == 1L) else lag_pairs
   if (nrow(lag1) >= min_pairs &&
       is.finite(safe_cor(lag1$residual_previous, lag1$residual_current))) {
     lag1_row <- lag_summary %>% filter(lag == 1L)
@@ -1868,9 +1839,8 @@ write_diagnostic_plots <- function(diag, camera_sf) {
                    fill = "grey55", colour = "white", boundary = 0) +
     geom_hline(yintercept = 1, linetype = 2, colour = "red") +
     labs(
-      title = "Posterior predictive PIT, model rows",
-      subtitle = sprintf("mean %.3f | KS p %.3g",
-                         diag$pit_mean_row, diag$ppc_pit_ks_row),
+      title = "Within-sample posterior predictive PIT, model rows",
+      subtitle = sprintf("Descriptive mean %.3f", diag$pit_mean_row),
       x = "PIT", y = "density"
     ) +
     xlim(0, 1) +
@@ -1884,9 +1854,8 @@ write_diagnostic_plots <- function(diag, camera_sf) {
                    fill = "grey55", colour = "white", boundary = 0) +
     geom_hline(yintercept = 1, linetype = 2, colour = "red") +
     labs(
-      title = "Posterior predictive PIT, camera aggregates",
-      subtitle = sprintf("mean %.3f | KS p %.3g",
-                         diag$pit_mean_camera, diag$ppc_pit_ks_camera),
+      title = "Within-sample posterior predictive PIT, camera aggregates",
+      subtitle = sprintf("Descriptive mean %.3f", diag$pit_mean_camera),
       x = "PIT", y = "density"
     ) +
     xlim(0, 1) +
@@ -2956,8 +2925,9 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
     sprintf("  Residual Moran's I: %.3f; expected %.3f; two-sided p = %.3f",
             diag$moran_I, diag$moran_expected, diag$moran_p),
     sprintf("  Residual Moran pass: %s", isTRUE(diag$moran_pass)),
-    sprintf("  Row PIT KS p: %.4g", diag$ppc_pit_ks_row),
-    sprintf("  Camera PIT KS p: %.4g", diag$ppc_pit_ks_camera),
+    sprintf("  Descriptive within-sample PIT means, rows / cameras: %.3f / %.3f.",
+            diag$pit_mean_row, diag$pit_mean_camera),
+    "  The observations used for these PITs also informed the fitted field and coefficients.",
     if (is_zi(FINAL_FAMILY)) sprintf("  Zero-inflation probability posterior mean: %.3f", diag$pi_hat) else NULL,
     if (is_nb(FINAL_FAMILY)) sprintf("  Negative-binomial size posterior mean: %.3f", diag$size_hat) else NULL,
     sprintf("  Passes required checks: %s", passes_required),
@@ -3486,13 +3456,15 @@ write_model_choice_report <- function(model_comparison) {
     "Final model-choice report:",
     "",
     sprintf("Configured final model: %s, family = %s.", FINAL_MODEL_NAME, fit_family(FINAL_FAMILY)),
+    if (isTRUE(settings$use_month_effect)) "All candidates use calendar-month effects and the spatial field." else
+      "All candidates use an intercept and spatial field for this single-month survey.",
     "The configured final model is used for mapping, diagnostics, mesh sensitivity, and spatial CV.",
     "Use model comparison together with posterior predictive checks, spatial CV, residual diagnostics, prior sensitivity, and parsimony."
   )
 
   if (!is.null(model_comparison) && nrow(model_comparison)) {
     best <- model_comparison[order(model_comparison$waic), ][1, ]
-    lines <- c(lines, "", sprintf("Best WAIC model in the comparison table: %s, WAIC = %.2f.", best$model, best$waic))
+    lines <- c(lines, "", sprintf("Lowest WAIC among candidate likelihoods: %s (%.2f).", comparison_tag(as.character(best$model)), best$waic))
 
     # Everything below is stated relative to the family this survey actually
     # configured, not to a fixed assumption that NB is the configured model.
@@ -3501,7 +3473,7 @@ write_model_choice_report <- function(model_comparison) {
     cfg_tag <- comparison_tag(cfg_row)
 
     if (nrow(cfg)) {
-      lines <- c(lines, sprintf("Configured %s spatial-month WAIC = %.2f, DIC = %.2f.",
+      lines <- c(lines, sprintf("Configured %s spatial WAIC = %.2f, DIC = %.2f.",
                                 cfg_tag, cfg$waic[[1]], cfg$dic[[1]]))
       if (is.finite(cfg$zi_prob_mean[[1]])) {
         lines <- c(lines, sprintf("%s estimated zero-inflation probability mean in comparison fit: %.3f.",
@@ -3526,11 +3498,11 @@ write_model_choice_report <- function(model_comparison) {
       o <- others[i, ]
       o_tag <- comparison_tag(as.character(o$model[[1]]))
       if (nrow(cfg) && is.finite(o$waic[[1]]) && is.finite(cfg$waic[[1]])) {
-        lines <- c(lines, sprintf("%s spatial-month WAIC = %.2f; delta(%s - %s) = %.2f.",
+        lines <- c(lines, sprintf("%s spatial WAIC = %.2f; delta(%s - %s) = %.2f.",
                                   o_tag, o$waic[[1]], o_tag, cfg_tag,
                                   o$waic[[1]] - cfg$waic[[1]]))
       } else {
-        lines <- c(lines, sprintf("%s spatial-month WAIC = %.2f.", o_tag, o$waic[[1]]))
+        lines <- c(lines, sprintf("%s spatial WAIC = %.2f.", o_tag, o$waic[[1]]))
       }
       if (is.finite(o$zi_prob_mean[[1]])) {
         lines <- c(lines, sprintf("%s estimated zero-inflation probability mean in comparison fit: %.3f.",
@@ -3548,7 +3520,7 @@ write_model_choice_report <- function(model_comparison) {
     for (i in seq_len(nrow(model_comparison))) {
       m <- model_comparison[i, ]
       if (is.finite(m$cpo_failure_rate[[1]]) && m$cpo_failure_rate[[1]] > 0) {
-        lines <- c(lines, sprintf("%s spatial-month CPO failure rate = %.3f.",
+        lines <- c(lines, sprintf("%s spatial CPO failure rate = %.3f.",
                                   comparison_tag(as.character(m$model[[1]])),
                                   m$cpo_failure_rate[[1]]))
       }
@@ -3559,22 +3531,12 @@ write_model_choice_report <- function(model_comparison) {
       gap <- best$waic[[1]] - cfg$waic[[1]]
       if (identical(as.character(best$model[[1]]), cfg_row)) {
         lines <- c(lines, sprintf(
-          "%s spatial-month is the best WAIC model in the comparison set; retain it unless PPC/CV diagnostics fail.",
+          "%s has the lowest WAIC among the fitted candidates. The validation report gives its predictive checks and held-out performance.",
           cfg_tag))
       } else if (is.finite(gap) && abs(gap) < 2) {
-        # When the marginally-better model is zero-inflated, name its fitted
-        # zero-inflation probability: a low value is the substantive reason the
-        # extra parameter is not worth carrying.
-        best_zi <- best$zi_prob_mean[[1]]
-        zi_clause <- if (is.finite(best_zi) && best_zi < 0.10) {
-          sprintf(" and its estimated zero-inflation probability is low (%.3f)", best_zi)
-        } else {
-          ""
-        }
         lines <- c(lines, sprintf(
-          paste0("%s is marginally lower by WAIC, but the difference is < 2 WAIC units%s;",
-                 " the configured %s spatial-month model is retained for parsimony."),
-          best_tag, zi_clause, cfg_tag))
+          "The %s and configured %s fits differ by %.2f WAIC units. This near tie provides little evidence for choosing between their likelihoods.",
+          best_tag, cfg_tag, abs(gap)))
       } else {
         lines <- c(lines, sprintf(
           paste("The configured %s model is not the best WAIC model (%s is lower by %.2f WAIC units);",
@@ -3945,8 +3907,8 @@ cat(sprintf("[wolf]   PPC pass, camera total / zero / max: %s / %s / %s\n",
             isTRUE(diag$ppc_max_pass)))
 cat(sprintf("[wolf]   residual Moran's I: %.3f (expected %.3f, two-sided p = %.3f)\n",
             diag$moran_I, diag$moran_expected, diag$moran_p))
-cat(sprintf("[wolf]   row PIT KS p: %.3g | camera PIT KS p: %.3g\n",
-            diag$ppc_pit_ks_row, diag$ppc_pit_ks_camera))
+cat(sprintf("[wolf]   descriptive within-sample PIT means, rows / cameras: %.3f / %.3f\n",
+            diag$pit_mean_row, diag$pit_mean_camera))
 if (!is.null(temporal_diag) && nrow(temporal_diag$lag_summary)) {
   lag1_console <- temporal_diag$lag_summary %>% filter(lag == 1L)
   if (nrow(lag1_console)) {

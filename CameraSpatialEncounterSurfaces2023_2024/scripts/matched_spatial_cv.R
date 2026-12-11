@@ -215,8 +215,7 @@ cv_training_hotspot <- function(fit, field, train_locations, train_dat, test_sit
   test_xy <- sf::st_coordinates(camera_to_utm(test_sites))
   cell <- terra::cellFromXY(mask, test_xy)
   selected <- terra::values(mask, mat = FALSE)[cell]
-  data.frame(plotID = as.character(test_sites$plotID), training_hotspot = as.logical(selected),
-             training_grid_cells = nrow(xy), training_rate_cutoff = cutoff)
+  data.frame(plotID = as.character(test_sites$plotID), training_hotspot = as.logical(selected))
 }
 
 cv_hotspot_validation <- function(spatial, baseline) {
@@ -303,12 +302,8 @@ cv_fit_fold <- function(dat, test, fixed, fixed_prior, family, spatial, train_lo
     if (anyNA(take)) stop("Unable to match sampled predictors to held-out rows.")
     # The reader returns natural-scale hyperparameters paired with this LP.
     # A missing parameter would change the forecast distribution, so fail here.
-    p <- if (is_zi(family)) sample_hyper_vector(draws, PAT_ZPROB, NA_real_) else rep(0, length(j))
-    size <- if (is_nb(family)) sample_hyper_vector(draws, PAT_NB_SIZE, NA_real_) else rep(NA_real_, length(j))
-    if (any(!is.finite(p) | p < 0 | p >= 1) ||
-        (is_nb(family) && any(!is.finite(size) | size <= 0))) {
-      stop("Could not resolve valid natural-scale hyperparameter draws for ", family, ".")
-    }
+    p <- extract_pi_samples(fit, draws, family)
+    size <- extract_size_samples(fit, draws, family)
     for (b in seq_along(draws)) {
       v <- as.numeric(draws[[b]]$latent[take, 1])
       eta <- if (spatial) v else drop(fixed_test %*% v)
