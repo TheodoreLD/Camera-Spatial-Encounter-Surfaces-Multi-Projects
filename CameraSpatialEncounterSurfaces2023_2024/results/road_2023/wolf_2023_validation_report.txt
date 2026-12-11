@@ -6,31 +6,32 @@ Cameras: 60 | model rows: 490 | positive rows: 198 | events: 586 | effort: 5222.
 
 Validation:
   PPC method: joint_posterior
-  Pearson dispersion, model rows: 0.661
-  Pearson dispersion, camera aggregates: 0.286
+  Pearson dispersion, model rows: 0.658
+  Pearson dispersion, camera aggregates: 0.171
   Camera-level PPC total events pass: TRUE
   Camera-level PPC zero fraction pass: TRUE
   Camera-level PPC max count pass: TRUE
-  Residual Moran's I: -0.004; expected -0.017; two-sided p = 0.494
+  Residual Moran's I: -0.002; expected -0.017; two-sided p = 0.451
   Residual Moran pass: TRUE
-  Row PIT KS p: 0.2056
-  Camera PIT KS p: 0.0006432
-  Negative-binomial size posterior mean: 1.708
+  Row PIT KS p: 0.3845
+  Camera PIT KS p: 0.00076
+  Negative-binomial size posterior mean: 1.730
   Passes required checks: TRUE
 
-Spatial block cross-validation:
-  Row mean LPD: -1.375
-  Row RMSE count: 2.87
-  Row RMSE rate /100: 36.35
-  Row 90% coverage: 0.96
-  Camera RMSE count: 14.41
-  Camera RMSE rate /100: 16.05
-  Camera 90% coverage: 0.95
+Matched spatial block cross-validation (spatial / nonspatial):
+  Row mean log predictive density: -1.382 / -1.404
+  Row RMSE count: 2.871 / 2.883
+  Row RMSE rate /100: 36.442 / 36.347
+  Row 90% predictive coverage: 0.957 / 0.959
+  Camera RMSE count: 14.473 / 14.487
+  Camera RMSE rate /100: 16.102 / 16.144
+  Camera 90% predictive coverage: 0.933 / 0.733
+  The matched score CSV contains per-fold scores and Monte Carlo diagnostics.
 
 Temporal residual autocorrelation diagnostics:
-  Month is included as a fixed effect; these diagnostics check residual temporal structure after that adjustment.
-  Within-camera lag-1 residual correlation: r = 0.016, p = 0.7345, n pairs = 430, median gap = 13.4 days
-  Date-ordered mean residual ACF, lag 1: -0.162
+  Residuals are assessed after adjustment for calendar month.
+  Within-camera lag-1 residual correlation: r = 0.015, p = 0.762, n pairs = 430, median gap = 13.4 days
+  Date-ordered mean residual ACF, lag 1: -0.179
 
 Priors:
   Field range: PC prior, P(range < 5000 m) = 0.50
@@ -42,8 +43,7 @@ Priors:
 Temporal structure:
   Calendar camera-month is included as a fixed effect after aligning effort and events by eventStart month.
   Coefficient-coding baseline month: 2023-08
-  Prediction-stack baseline month used internally: 2023-08
-  Map aggregation: effort-weighted annualized 2023 surface; scale factor 1.117.
+  Map aggregation: sampled 2023 months, effort-weighted within each joint posterior draw.
 
 Prediction:
   Map units: expected wolf events per 100 camera-days.

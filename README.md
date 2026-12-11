@@ -26,6 +26,8 @@ driven by one thin runner per survey. See the
 [project README](CameraSpatialEncounterSurfaces2023_2024/README.md) for the full
 methodology, diagnostics, and outputs.
 
+The [hotspot results and maps](CameraSpatialEncounterSurfaces2023_2024/results/HOTSPOT_RESULTS.md) show which regions persist across prior and mesh choices and how each spatial model performs against a nonspatial baseline at held-out cameras. Each survey supplies joint posterior mean, SD, CV and 95% credible-limit GeoTIFFs for its expected encounter rate.
+
 ## License And Citation
 
 This repository is licensed under [CC BY 4.0](LICENSE). If you use it, please

@@ -1,0 +1,11 @@
+type,region_id,reference_region_id,cells,area_km2,common_core_cells,common_core_area_km2,common_core_fraction,centroid_easting,centroid_northing,decision,heldout_cameras,spatial_lower_abs_rate_error,nonspatial_lower_abs_rate_error,tied_abs_rate_error
+reference_top,1,1,234,5.265,1,0.0225,0.00427350427350427,678000.024967649,5865986.3380344445,partial common core,NA,NA,NA,NA
+reference_top,2,2,1535,34.5375,181,4.0725,0.11791530944625409,679388.9442025943,5850174.8166947635,partial common core,NA,NA,NA,NA
+reference_top,3,3,818,18.405,22,0.495,0.02689486552567237,691880.8631596119,5849572.943889877,partial common core,NA,NA,NA,NA
+reference_top,4,4,1042,23.445,167,3.7575,0.16026871401151632,686303.8944986298,5841493.324106594,partial common core,NA,NA,NA,NA
+reference_top,5,5,16,0.36,0,0,0,681530.633942008,5835380.2482908545,no common core,NA,NA,NA,NA
+common_core,1,1,1,0.0225,1,0.0225,1,677274.383942008,5865867.7482908545,all cells retained,1,1,0,0
+common_core,2,2,181,4.0725,181,4.0725,1,680377.1463729473,5849186.256578147,all cells retained,2,0,2,0
+common_core,3,3,22,0.495,22,0.495,1,692588.0203056444,5849531.384654491,all cells retained,1,1,0,0
+common_core,4,4,153,3.4425,153,3.4425,1,686697.9133537727,5841799.120839874,all cells retained,1,1,0,0
+common_core,5,4,14,0.315,14,0.315,1,683949.383942008,5840710.605433712,all cells retained,1,1,0,0

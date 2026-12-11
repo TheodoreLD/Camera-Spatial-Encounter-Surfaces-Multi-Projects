@@ -2,11 +2,11 @@
 ###############################################################################
 # Runner: Road-camera 2024 -- zero-inflated negative-binomial encounter surface
 # -----------------------------------------------------------------------------
-# Thin entry point. It only sets this survey's configuration and then sources
-# the shared analysis library, which runs the full ordered workflow used by
-# every survey (exploratory checks, candidate model comparison, prior-influence
-# screen, prior/mesh sensitivity, final mapping fit, diagnostics, spatial block
-# cross-validation, and the annualized posterior mean/SD/CV maps).
+# The zero-inflated negative-binomial model includes calendar month and a
+# spatial field. Each survey-period rate draw includes the corresponding
+# structural-zero probability. The workflow maps the mean, SD, CV and 95%
+# credible limits, compares spatial and nonspatial fits on matched folds and
+# tests hotspot stability across priors and meshes.
 #
 # Usage:
 #   Rscript scripts/run_road_2024.R

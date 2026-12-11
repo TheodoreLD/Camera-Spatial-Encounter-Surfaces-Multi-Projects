@@ -1,207 +1,64 @@
-# Results Included In This Repository
+# Survey results and map files
 
-The `results/` directory contains compact final outputs for the three primary
-wolf models and their four companion surfaces (two human-activity surfaces and
-two single-month March 2024 surfaces). It is meant for review and
-interpretation, not as a complete generated-output archive. This file only
-lists what each committed file is; for methodology, priors, and full diagnostic
-numbers, see the project
-[`README.md`](../README.md).
+The seven survey directories contain the camera encounter-rate maps and their supporting tables. The cross-survey report identifies contiguous high-rate regions that qualify under every tested model specification and compares spatial and nonspatial predictions at held-out cameras. The overview figure places those regions within each survey footprint. [Hotspot report](HOTSPOT_RESULTS.md) · [Overview figure](hotspot_overview.png) · [Cross-survey results CSV](hotspot_results_summary.csv) · [Study and methods](../README.md)
 
-## Road-Camera 2023
+## Survey lookup
 
-Folder:
+Each filename starts with the survey prefix. The following tables and GIS layers use that same prefix within the survey folder.
 
-```text
-results/road_2023/
-```
+| Survey | Prefix | Held-out model comparison | Prior and mesh comparison | Regions |
+| --- | --- | --- | --- | --- |
+| [Road wolf 2023](road_2023/) | `wolf_2023` | [Scores](road_2023/wolf_2023_matched_spatial_block_cv_scores.csv) | [Scenarios](road_2023/wolf_2023_hotspot_scenarios.csv) | [Region table](road_2023/wolf_2023_hotspot_regions.csv) |
+| [Forest wolf 2024](forest_2024/) | `wolf_forest_2024` | [Scores](forest_2024/wolf_forest_2024_matched_spatial_block_cv_scores.csv) | [Scenarios](forest_2024/wolf_forest_2024_hotspot_scenarios.csv) | [Region table](forest_2024/wolf_forest_2024_hotspot_regions.csv) |
+| [Road wolf 2024](road_2024/) | `wolf_2024` | [Scores](road_2024/wolf_2024_matched_spatial_block_cv_scores.csv) | [Scenarios](road_2024/wolf_2024_hotspot_scenarios.csv) | [Region table](road_2024/wolf_2024_hotspot_regions.csv) |
+| [Road human activity 2023](human_2023/) | `human_2023` | [Scores](human_2023/human_2023_matched_spatial_block_cv_scores.csv) | [Scenarios](human_2023/human_2023_hotspot_scenarios.csv) | [Region table](human_2023/human_2023_hotspot_regions.csv) |
+| [Road human activity 2024](human_2024/) | `human_2024` | [Scores](human_2024/human_2024_matched_spatial_block_cv_scores.csv) | [Scenarios](human_2024/human_2024_hotspot_scenarios.csv) | [Region table](human_2024/human_2024_hotspot_regions.csv) |
+| [Road wolf, March 2024](wolf_march_2024/) | `wolf_march_2024` | [Scores](wolf_march_2024/wolf_march_2024_matched_spatial_block_cv_scores.csv) | [Scenarios](wolf_march_2024/wolf_march_2024_hotspot_scenarios.csv) | [Region table](wolf_march_2024/wolf_march_2024_hotspot_regions.csv) |
+| [Road human activity, March 2024](human_march_2024/) | `human_march_2024` | [Scores](human_march_2024/human_march_2024_matched_spatial_block_cv_scores.csv) | [Scenarios](human_march_2024/human_march_2024_hotspot_scenarios.csv) | [Region table](human_march_2024/human_march_2024_hotspot_regions.csv) |
 
-Files:
+## Encounter-rate and uncertainty maps
 
-- `wolf_2023_validation_report.txt` — model, diagnostic status, priors, CV
-- `wolf_2023_run_manifest.csv` — one-row run summary: cameras, rows, events,
-  effort, diagnostics-pass flag
-- `wolf_2023_science_checks_summary.txt` — plain-text summary of the
-  posterior predictive checks and residual Moran's I test
-- `wolf_2023_model_choice_report.txt` — narrative explanation of why the
-  negative-binomial model was kept over the Poisson and ZINB alternatives
-- `wolf_2023_model_comparison_report.txt` / `wolf_2023_model_comparison.csv`
-  — WAIC/DIC table comparing the Poisson, NB, and ZINB candidate models
-- `wolf_2023_prior_sensitivity_report.txt` / `wolf_2023_prior_sensitivity.csv`
-  — WAIC and posterior-hyperparameter stability across 6 perturbed-prior
-  refits
-- `wolf_2023_mesh_sensitivity_report.txt` / `wolf_2023_mesh_sensitivity.csv`
-  — WAIC and hyperparameter stability across finer/coarser SPDE mesh refits
-- `wolf_2023_nb_spatial_month_temporal_autocorrelation_report.txt` —
-  within-camera and date-ordered residual temporal autocorrelation check
-- `wolf_2023_exploratory_timing_vs_northing.csv` — Spearman correlation of
-  deployment start day-of-year against UTM northing
-- `wolf_2023_final_spatial_block_cv_summary.csv` — held-out coverage from
-  spatial block cross-validation
-- `wolf_2023_annualization_weights.csv` — per-month camera-day shares and
-  rate ratios used to build the annualization factor
-- `wolf_2023_hyperparameters.csv` — posterior mean/SD of the NB size and
-  the spatial range/SD
-- `wolf_2023_month_coefficients.csv` — posterior month fixed-effect rate
-  ratios with credible intervals
-- `wolf_2023_month_observed_summary.csv` — observed events and effort by
-  calendar month
-- `wolf_2023_nb_spatial_month_posterior_predictive_check.csv` — posterior
-  predictive check summary by camera
-- `wolf_2023_final_event_frequency_mean.png` /
-  `wolf_2023_final_predicted_events_per_100_days_mean.tif` — posterior mean
-  encounter-frequency map
-- `wolf_2023_final_event_frequency_sd.png` /
-  `wolf_2023_final_predicted_events_per_100_days_sd.tif` — posterior SD
-  (absolute uncertainty) map
-- `wolf_2023_final_event_frequency_cv.png` /
-  `wolf_2023_final_predicted_events_per_100_days_cv.tif` — posterior CV
-  (relative uncertainty) map
+`_final_predicted_events_per_100_days_{mean,sd,cv,q025,q975}.tif` gives five cell-aligned GeoTIFFs. The same joint posterior draws provide the mean, SD and pointwise 2.5th and 97.5th percentiles of the expected rate per 100 camera-days. The CV is the unitless ratio of SD to mean. The two quantile maps give a pointwise 95% credible interval. A future count includes separate observation variation.
 
-## Forest-Camera 2024
+`_final_event_frequency_{mean,sd,cv}.png` gives a preview of the mean and uncertainty layers. Camera dots show the sampling network. Each image interpolates between cells and caps colours at its own 98th percentile. A common stretch on the uncapped GeoTIFFs is needed for quantitative visual comparisons. Road grids have 150 m cells and the forest grid has 60 m cells, in EPSG:32634.
 
-Folder:
+`_annualization_weights.csv` records `month`, `effort_days` and `weight`. The joint-draw maps combine month-specific rates using each month’s share of total survey effort. March-only runs have weight 1 and no estimated month effect.
 
-```text
-results/forest_2024/
-```
+## Hotspot comparison
 
-> **Note.** These outputs were regenerated by the unified shared-library
-> pipeline (`WOLF_RUN_PROFILE=final`), so this folder now holds the same curated
-> file set as `results/road_2023/`. See the refactor note in the
-> [root project README](../README.md).
+- `_hotspot_methods.txt` records the grid size, number of distinct specifications, draw count, decision thresholds, independently fitted nonspatial rate and common-core area.
+- `_hotspot_scenarios.csv` identifies the distinct fit behind each scenario name. It gives each fit's upper-decile cutoff, number of qualifying cells, overlap with the reference and rank correlation of the means across all cells. For Jaccard overlap, 1 means identical sets, 0 means disjoint sets and an empty union is undefined.
+- `_hotspot_regions.csv` has one row per reference upper-decile region and per surviving connected component. It identifies the reference parent for each component, area in km², surviving fraction and centroid in projected metres. Four-neighbour connectivity joins cells sharing an edge. A centroid summarises a region's cells and can fall outside an irregular region.
+- `_hotspot_stability.tif` is the common-grid multiband raster. Open individual bands using the guide below. A zero in `common_core` is a valid result inside the surveyed map extent. Outside cells are missing.
 
-Files (same set and meanings as [Road-Camera 2023](#road-camera-2023) above,
-with the `wolf_forest_2024_` prefix and the `nb_spatial_month` model tag):
+The four camera-support columns apply to common-core regions. `heldout_cameras` counts distinct camera locations inside the region. `spatial_lower_abs_rate_error`, `nonspatial_lower_abs_rate_error` and `tied_abs_rate_error` partition those cameras by which model predicted their observed events per 100 camera-days more closely in the matched held-out fold. A zero total means there was no camera in that core. The full dataset determined the region boundaries, so these counts describe local agreement after region selection. Independent confirmation would require new cameras or region selection repeated inside the training folds.
 
-- reports: `_validation_report.txt`, `_science_checks_summary.txt`,
-  `_model_choice_report.txt`, `_model_comparison_report.txt`,
-  `_prior_sensitivity_report.txt`, `_mesh_sensitivity_report.txt`,
-  `_nb_spatial_month_temporal_autocorrelation_report.txt`;
-- tables: `_run_manifest.csv`, `_model_comparison.csv`,
-  `_prior_sensitivity.csv`, `_mesh_sensitivity.csv`, `_hyperparameters.csv`,
-  `_month_coefficients.csv`, `_month_observed_summary.csv`,
-  `_annualization_weights.csv`, `_exploratory_timing_vs_northing.csv`,
-  `_final_spatial_block_cv_summary.csv`,
-  `_nb_spatial_month_posterior_predictive_check.csv`;
-- maps: `_final_event_frequency_{mean,sd,cv}.png` and
-  `_final_predicted_events_per_100_days_{mean,sd,cv}.tif`.
+| Raster band | Meaning |
+| --- | --- |
+| `ref_top` | 1 for reference-fit cells at or above the 90th percentile of posterior mean encounter rates. |
+| `ref_strong` | 1 for reference upper-decile cells meeting the baseline-exceedance probability criterion. |
+| `top_fraction` | Fraction of distinct model specifications placing that cell in the upper decile. |
+| `strong_fraction` | Fraction of distinct specifications meeting both the rank and the baseline-exceedance criteria. |
+| `min_prob_gt_nonspatial` | Lowest estimated probability over the specifications that the local rate exceeds the independently fitted nonspatial rate. |
+| `min_prob_mc_lower` | Lowest one-sided 95% Wilson Monte Carlo lower bound on that probability. |
+| `common_core` | 1 when the cell is upper-decile and the lower bound is at least 0.90 in every distinct specification. |
+| `reference_region` | Four-neighbour component ID of the reference upper-decile region. Missing outside these regions. |
+| `common_core_region` | Four-neighbour component ID among common-core cells. Missing outside the common core. |
 
-## Road-Camera 2024
+Every sensitivity fit uses the same geographic grid and survey-period target. Identical numerical priors or meshes share one vote. The baseline uses the same observation model without the spatial field and its full-data posterior is paired independently with each spatial posterior. This comparison and the model's held-out predictive score support different conclusions. A region can persist across sensitivity runs even when a spatial model brings little predictive gain. [Methods](../scripts/hotspot_stability.R) · [Survey-level interpretation](HOTSPOT_RESULTS.md)
 
-Folder:
+## Predictive skill and model diagnostics
 
-```text
-results/road_2024/
-```
+| File suffix | Contents |
+| --- | --- |
+| `_matched_spatial_block_cv_scores.csv` | Spatial and nonspatial scores on matched geographic folds, with per-fold and pooled summaries for deployment-month rows and cameras. Compare predictive density, RMSE, predictive interval coverage, width and interval score. The camera scores also include rank correlation and top-quarter recovery. Check effective-draw counts when interpreting predictive densities. |
+| `_final_spatial_block_cv_summary.csv` | Selected pooled spatial-model metrics. Use the matched scores table for both models and individual geographic folds. |
+| `_validation_report.txt`, `_run_manifest.csv` | Run-level sample sizes, model, diagnostic gate and profile. |
+| `_model_comparison.csv`, `_model_comparison_report.txt`, `_model_choice_report.txt` | Candidate likelihoods, WAIC, DIC, CPO failure rate and the rationale for the selected family. |
+| `_prior_sensitivity.csv`, `_mesh_sensitivity.csv` and corresponding `_report.txt` | Prior and mesh parameters, fitted hyperparameters and global fit statistics. Use the hotspot scenarios and region tables for spatial sensitivity. |
+| `_hyperparameters.csv`, `_month_coefficients.csv` | Marginal summaries of fitted hyperparameters and of month coefficients relative to the reference, where month effects are present. |
+| `_month_observed_summary.csv` | Observed effort, deployments, cameras, counts and crude encounter rates by month. |
+| `_<model>_posterior_predictive_check.csv`, `_science_checks_summary.txt` | Posterior predictive checks and study diagnostic summaries. |
+| `_<model>_temporal_autocorrelation_report.txt`, `_exploratory_timing_vs_northing.csv` | Temporal residual checks and the exploratory test of deployment timing versus northing. |
 
-Files:
-
-- `wolf_2024_validation_report.txt` — model, diagnostic status, priors, CV
-- `wolf_2024_run_manifest.csv` — one-row run summary: cameras, rows, events,
-  effort, diagnostics-pass flag
-- `wolf_2024_science_checks_summary.txt` — plain-text summary of the
-  posterior predictive checks and residual Moran's I test
-- `wolf_2024_model_choice_report.txt` — narrative explanation of why the
-  zero-inflated negative-binomial model was kept over the Poisson and NB
-  alternatives
-- `wolf_2024_model_comparison_report.txt` / `wolf_2024_model_comparison.csv`
-  — WAIC/DIC table comparing the Poisson, NB, and ZINB candidate models
-- `wolf_2024_prior_sensitivity_report.txt` / `wolf_2024_prior_sensitivity.csv`
-  — WAIC and posterior-hyperparameter stability across perturbed-prior
-  refits
-- `wolf_2024_mesh_sensitivity_report.txt` / `wolf_2024_mesh_sensitivity.csv`
-  — WAIC and hyperparameter stability across finer/coarser SPDE mesh refits
-- `wolf_2024_zinb_spatial_month_temporal_autocorrelation_report.txt` —
-  within-camera and date-ordered residual temporal autocorrelation check;
-  this is the survey with the open residual-autocorrelation caveat (see
-  root README)
-- `wolf_2024_exploratory_timing_vs_northing.csv` — Spearman correlation of
-  deployment start day-of-year against UTM northing; used to test the
-  hypothesized mechanism for this survey's residual temporal
-  autocorrelation
-- `wolf_2024_final_spatial_block_cv_summary.csv` — held-out coverage from
-  spatial block cross-validation
-- `wolf_2024_annualization_weights.csv` — per-month camera-day shares and
-  rate ratios used to build the annualization factor
-- `wolf_2024_hyperparameters.csv` — posterior mean/SD of the NB size,
-  zero-inflation probability, and spatial range/SD
-- `wolf_2024_month_coefficients.csv` — posterior month fixed-effect rate
-  ratios with credible intervals
-- `wolf_2024_month_observed_summary.csv` — observed events and effort by
-  calendar month
-- `wolf_2024_zinb_spatial_month_posterior_predictive_check.csv` — posterior
-  predictive check summary by camera
-- `wolf_2024_final_event_frequency_mean.png` /
-  `wolf_2024_final_predicted_events_per_100_days_mean.tif` — posterior mean
-  encounter-frequency map
-- `wolf_2024_final_event_frequency_sd.png` /
-  `wolf_2024_final_predicted_events_per_100_days_sd.tif` — posterior SD
-  (absolute uncertainty) map
-- `wolf_2024_final_event_frequency_cv.png` /
-  `wolf_2024_final_predicted_events_per_100_days_cv.tif` — posterior CV
-  (relative uncertainty) map
-
-## Human-Activity 2023 And 2024 (companion)
-
-Folders:
-
-```text
-results/human_2023/
-results/human_2024/
-```
-
-> **Companion analysis.** These are human-activity surfaces (independent events
-> labelled *Homo sapiens*, `cars`, `bikes`, or `motorcycle`) produced by the
-> same pipeline as the wolf road surveys — see
-> [Human-Activity Companion Surfaces](../README.md#human-activity-companion-surfaces)
-> in the project README. Human-activity 2024 fails the residual-Moran gate (a
-> documented caveat).
-
-Each folder holds the same 24-file set and meanings as
-[Road-Camera 2023](#road-camera-2023) above, with the `human_2023_` /
-`human_2024_` prefix and the `nb_spatial_month` model tag.
-
-## Wolf March 2024 (companion, single-month spatial-only)
-
-Folder:
-
-```text
-results/wolf_march_2024/
-```
-
-> **Companion analysis.** A single-month (March 2024), spatial-only wolf surface
-> with **no month fixed effect** and a **Poisson** likelihood (selected by the
-> model comparison) -- see
-> [Single-Month Spatial Surface: Wolf, March 2024](../README.md#single-month-spatial-surface-wolf-march-2024)
-> in the project README.
-
-Same curated file set as [Road-Camera 2023](#road-camera-2023), with the
-`wolf_march_2024_` prefix and the `poisson_spatial` model tag, **except** the
-two month-specific files (`_month_coefficients.csv`, `_annualization_weights.csv`)
-are absent because there is no month effect and nothing to annualize.
-
-## Human Activity March 2024 (companion, single-month spatial-only)
-
-Folder:
-
-```text
-results/human_march_2024/
-```
-
-> **Companion analysis.** The human-activity counterpart to the wolf March 2024
-> surface: single-month (March 2024), spatial-only, no month fixed effect, with a
-> **Poisson** likelihood (selected by the model comparison) -- see
-> [Single-Month Spatial Surface: Human Activity, March 2024](../README.md#single-month-spatial-surface-human-activity-march-2024)
-> in the project README.
-
-Same curated file set as [Road-Camera 2023](#road-camera-2023), with the
-`human_march_2024_` prefix and the `poisson_spatial` model tag, minus the two
-month-specific files (no month coefficients or annualization weights).
-
-## Not Included By Default
-
-The full generated output folders contain full prediction-grid CSV files,
-exploratory figures, and many intermediate diagnostic files. These are omitted
-here to keep the GitHub project focused on the final diagnostics and map
-products.
+The full runner output also includes the prediction grid and held-out row and camera predictions. The cross-survey summary script checks all seven sets of results, including the cellwise SD/mean identity, region areas, centroids, common-core masks and matched folds. [Report generator](../scripts/summarize_hotspot_results.R)

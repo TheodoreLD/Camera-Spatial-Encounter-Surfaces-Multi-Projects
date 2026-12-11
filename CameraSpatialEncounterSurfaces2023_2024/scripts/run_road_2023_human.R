@@ -2,17 +2,11 @@
 ###############################################################################
 # Runner: Road-camera 2023 -- HUMAN-ACTIVITY encounter surface
 # -----------------------------------------------------------------------------
-# Same shared pipeline as run_road_2023.R, but the modelled detections are a
-# human-activity index (Homo sapiens + bikes + cars + motorcycle) instead of
-# wolves. Everything else -- effort, month fixed effects, INLA-SPDE spatial
-# field, diagnostics, model comparison, maps -- is identical.
-#
-# The mesh is finer than the road-wolf runners (inner edge 300 m vs 400 m) to
-# resolve the shorter human spatial range (estimated ~1.3 km); the
-# mesh-sensitivity check confirms the fit is insensitive to further refinement.
-# Priors are weakly informative (verified by the prior-sensitivity check: WAIC,
-# NB size, and spatial SD barely move; the spatial range is more prior-sensitive
-# but the map and model choice are not).
+# Counts people, bicycles, cars and motorcycles from the 2023 road survey.
+# This negative-binomial model uses a 300 m inner mesh edge and a 150 m output
+# grid. Joint draws give the survey-period mean, SD, CV and credible limits.
+# Matched spatial folds assess predictive gain over a nonspatial model. Prior
+# and mesh scenarios test the stability of the mapped hotspots.
 #
 # Usage:
 #   Rscript scripts/run_road_2023_human.R
@@ -38,7 +32,7 @@ settings <- list(
   mesh_max_edge = c(300, 3000),
   mesh_offset = c(4000, 12000),
   fix_range_m = NULL,
-  prior_range_m = c(2500, 0.5),   # PC prior centred near the human spatial scale (weak)
+  prior_range_m = c(2500, 0.5),   # PC prior: P(range < 2500 m) = 0.5
   prior_sigma = c(2.00, 0.05),    # PC prior: P(SD > 2.00) = 0.05
   use_month_effect = TRUE,
   month_reference = "2023-08",

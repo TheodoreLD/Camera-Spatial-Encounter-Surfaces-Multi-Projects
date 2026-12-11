@@ -10,14 +10,14 @@ Science-check summary, ordered workflow:
 
 3. Prior sensitivity:
   Prior-sensitivity WAIC range across variants: 2037.38 to 2037.65.
-  Stable hyperparameters and similar criteria across priors support prior robustness.
+  The hotspot scenarios and region tables quantify the spatial stability across priors.
 
 4. Mesh sensitivity:
   Mesh-sensitivity WAIC range across variants: 2037.31 to 2037.48.
-  Stable spatial range/SD and similar WAIC across meshes support mesh robustness.
+  The hotspot stability raster identifies the cells retained across all assessed meshes and priors.
 
 5. Full-map prediction domain:
-  Final maps use the buffered convex-hull domain only. Disk-based prediction maps have been removed by design.
+  Final maps cover the buffered camera convex hull.
 
 Interpretation reminder:
   These models estimate relative encounter frequency only.

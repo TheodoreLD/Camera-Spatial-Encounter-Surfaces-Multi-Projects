@@ -2,13 +2,10 @@
 ###############################################################################
 # Runner: Road-camera 2023 -- negative-binomial spatial-month encounter surface
 # -----------------------------------------------------------------------------
-# Thin entry point. It only sets this survey's configuration and then sources
-# the shared analysis library, which runs the full ordered workflow used by
-# every survey: exploratory checks, candidate model comparison (Poisson/NB/ZINB
-# by WAIC/DIC), prior-influence screen, prior- and mesh-sensitivity refits, the
-# final mapping fit and observed-data diagnostic fit, posterior predictive and
-# Moran's I diagnostics, residual temporal-autocorrelation checks, spatial block
-# cross-validation, and the annualized posterior mean/SD/CV maps.
+# The negative-binomial model uses camera effort, calendar month and a spatial
+# field. Each joint posterior draw yields an effort-weighted survey-period rate.
+# The workflow maps the mean, SD, CV and 95% credible limits, compares spatial
+# and nonspatial predictions on matched folds and tests hotspot stability.
 #
 # Usage:
 #   Rscript scripts/run_road_2023.R

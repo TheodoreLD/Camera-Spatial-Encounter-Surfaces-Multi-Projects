@@ -2,19 +2,11 @@
 ###############################################################################
 # Runner: Road-camera 2024 -- HUMAN-ACTIVITY encounter surface
 # -----------------------------------------------------------------------------
-# Same shared pipeline as run_road_2024.R, but the modelled detections are a
-# human-activity index (Homo sapiens + bikes + cars + motorcycle) instead of
-# wolves.
-#
-# The mesh is finer than the road-wolf runners (inner edge 300 m vs 400 m) to
-# resolve the shorter human spatial range (estimated ~1.2 km); the
-# mesh-sensitivity check confirms the fit is insensitive to further refinement.
-# Priors are weakly informative (verified by the prior-sensitivity check).
-#
-# CAVEAT: this survey shows a small but significant residual spatial
-# autocorrelation (Moran's I ~ 0.03, p ~ 0.02) that finer meshing does not
-# remove -- genuine fine-scale human structure a stationary field cannot fully
-# absorb. The map is retained as a relative-activity index with that caveat.
+# Counts people, bicycles, cars and motorcycles from the 2024 road survey.
+# Joint posterior draws give the mean, SD, CV and credible limits for expected
+# encounters per 100 camera-days. Read the residual spatial autocorrelation
+# diagnostic alongside the matched spatial/nonspatial fold comparison and the
+# prior and mesh hotspot sensitivity results.
 #
 # Usage:
 #   Rscript scripts/run_road_2024_human.R
@@ -40,7 +32,7 @@ settings <- list(
   mesh_max_edge = c(300, 3000),
   mesh_offset = c(4000, 12000),
   fix_range_m = NULL,
-  prior_range_m = c(2500, 0.5),   # PC prior centred near the human spatial scale (weak)
+  prior_range_m = c(2500, 0.5),   # PC prior: P(range < 2500 m) = 0.5
   prior_sigma = c(2.00, 0.05),    # PC prior: P(SD > 2.00) = 0.05
   use_month_effect = TRUE,
   month_reference = "2024-08",

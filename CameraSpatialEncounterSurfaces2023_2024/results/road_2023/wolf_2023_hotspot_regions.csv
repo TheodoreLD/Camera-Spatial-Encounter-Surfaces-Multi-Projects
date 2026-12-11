@@ -1,0 +1,19 @@
+type,region_id,reference_region_id,cells,area_km2,common_core_cells,common_core_area_km2,common_core_fraction,centroid_easting,centroid_northing,decision,heldout_cameras,spatial_lower_abs_rate_error,nonspatial_lower_abs_rate_error,tied_abs_rate_error
+reference_top,1,1,566,12.735,39,0.8775,0.06890459363957598,677989.1365921847,5865972.430269653,partial common core,NA,NA,NA,NA
+reference_top,2,2,35,0.7875,0,0,0,686917.2410848652,5864757.7482908545,no common core,NA,NA,NA,NA
+reference_top,3,3,1,0.0225,0,0,0,691674.383942008,5865117.7482908545,no common core,NA,NA,NA,NA
+reference_top,4,4,689,15.5025,20,0.45,0.02902757619738752,691202.61325986,5862814.19241277,partial common core,NA,NA,NA,NA
+reference_top,5,5,1,0.0225,0,0,0,690174.383942008,5860467.7482908545,no common core,NA,NA,NA,NA
+reference_top,6,6,1,0.0225,0,0,0,694074.383942008,5855517.7482908545,no common core,NA,NA,NA,NA
+reference_top,7,7,1,0.0225,0,0,0,694224.383942008,5855367.7482908545,no common core,NA,NA,NA,NA
+reference_top,8,8,2243,50.4675,28,0.63,0.01248328131966116,693104.7004823558,5847994.743386708,partial common core,NA,NA,NA,NA
+reference_top,9,9,1,0.0225,0,0,0,694974.383942008,5844717.7482908545,no common core,NA,NA,NA,NA
+reference_top,10,10,1,0.0225,0,0,0,690624.383942008,5844567.7482908545,no common core,NA,NA,NA,NA
+reference_top,11,11,103,2.3175,0,0,0,686833.6072429789,5841953.670620952,no common core,NA,NA,NA,NA
+reference_top,12,12,1,0.0225,0,0,0,694074.383942008,5841867.7482908545,no common core,NA,NA,NA,NA
+reference_top,13,13,1,0.0225,0,0,0,687924.383942008,5841267.7482908545,no common core,NA,NA,NA,NA
+reference_top,14,14,1,0.0225,0,0,0,687474.383942008,5841117.7482908545,no common core,NA,NA,NA,NA
+common_core,1,1,39,0.8775,39,0.8775,1,677316.6916343158,5865860.0559831625,all cells retained,1,0,1,0
+common_core,2,4,20,0.45,20,0.45,1,691989.383942008,5862275.2482908545,all cells retained,1,0,1,0
+common_core,3,8,8,0.18,8,0.18,1,694843.133942008,5852798.9982908545,all cells retained,1,1,0,0
+common_core,4,8,20,0.45,20,0.45,1,691261.883942008,5847455.2482908545,all cells retained,1,0,1,0

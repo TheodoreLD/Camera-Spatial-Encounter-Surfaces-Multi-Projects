@@ -50,7 +50,7 @@
 #   * Exploratory checks before model selection.
 #   * Candidate model comparison among spatial Poisson/NB/ZINB variants (WAIC/DIC).
 #   * Prior-influence screen and targeted prior-sensitivity refits.
-#   * Final mapping fit + observed-data diagnostic fit with joint posterior samples.
+#   * Observed-data fit with joint posterior samples for maps and diagnostics.
 #   * Camera- and row-level posterior predictive checks, PIT, Pearson dispersion.
 #   * Two-sided residual Moran's I permutation test (run-profile scaled).
 #   * Residual temporal-autocorrelation diagnostics.
@@ -214,7 +214,7 @@ cat(sprintf(
 
 required_packages <- c(
   "readr", "dplyr", "tidyr", "sf", "terra",
-  "ggplot2", "viridis", "scales", "INLA"
+  "ggplot2", "viridis", "scales", "INLA", "matrixStats"
 )
 
 for (p in required_packages) {
@@ -250,6 +250,10 @@ suppressPackageStartupMessages({
 sf::sf_use_s2(FALSE)
 try(INLA::inla.setOption(fmesher.evolution.warn = FALSE), silent = TRUE)
 
+
+for (.module in c("joint_rate_maps.R", "matched_spatial_cv.R", "hotspot_stability.R")) {
+  source(file.path(.script_dir, .module))
+}
 
 ## 03. General helpers --------------------------------------------------------
 
@@ -1009,24 +1013,6 @@ prediction_grid <- function(camera_sf, settings) {
   pred_sf
 }
 
-# Assemble the fixed-effect design row used for map prediction.
-prediction_fixed_effects <- function(model_dat, fixed_terms, settings, n_pred) {
-  fixed_pred <- as.data.frame(matrix(0, nrow = n_pred, ncol = length(fixed_terms)))
-  names(fixed_pred) <- fixed_terms
-
-  if ("intercept" %in% fixed_terms) fixed_pred$intercept <- 1
-
-  month_terms <- intersect(temporal_month_terms(model_dat), fixed_terms)
-  if (length(month_terms)) {
-    prediction_month <- settings$month_prediction
-    prediction_term <- month_term_name(prediction_month)
-    if (prediction_term %in% month_terms) fixed_pred[[prediction_term]] <- 1
-  }
-
-  fixed_pred
-}
-
-
 ## 07. Posterior sample extraction -------------------------------------------
 
 # Draw joint posterior samples from a fit, returning NULL on failure.
@@ -1066,7 +1052,7 @@ extract_eta_matrix <- function(samples, stack_index, expected_n_stack = NULL) {
     as.numeric(s$latent[rows[stack_index], 1])
   }, numeric(length(stack_index)))
 
-  if (is.null(dim(out))) out <- matrix(out, ncol = 1)
+  if (is.null(dim(out))) out <- matrix(out, nrow = length(stack_index))
   out
 }
 
@@ -1297,7 +1283,13 @@ resid_variogram <- function(coords, residual, nbins = 12L) {
 }
 
 # Compute camera-level residual diagnostics.
-camera_residual_diagnostics <- function(model_dat) {
+camera_residual_diagnostics <- function(model_dat, draws) {
+  # Conditional count noises add within a posterior draw. The variance of
+  # the summed draw means preserves dependence from the shared field/months.
+  mu_camera <- rowsum(draws$fitted, model_dat$plotID)
+  process_camera <- rowsum(draws$fit_var, model_dat$plotID)
+  total_variance <- rowMeans(process_camera) + matrixStats::rowVars(mu_camera)
+  names(total_variance) <- rownames(mu_camera)
   model_dat %>%
     group_by(plotID) %>%
     summarise(
@@ -1305,7 +1297,7 @@ camera_residual_diagnostics <- function(model_dat) {
       latitude = mean(latitude, na.rm = TRUE),
       y = sum(y, na.rm = TRUE),
       fitted_count = sum(fitted_count, na.rm = TRUE),
-      fit_var = sum(fit_var, na.rm = TRUE),
+      fit_var = unname(total_variance[as.character(first(plotID))]),
       total_effort_days = sum(total_effort_days, na.rm = TRUE),
       wolf_events_per_100_days = 100 * y / total_effort_days,
       fitted_rate_per_100 = 100 * fitted_count / total_effort_days,
@@ -1354,7 +1346,7 @@ compute_diagnostics <- function(fit, samples, model_dat, obs_index, camera_sf,
     model_dat$inla_fitted_mean <- NA_real_
   }
 
-  camera_diag <- camera_residual_diagnostics(model_dat)
+  camera_diag <- camera_residual_diagnostics(model_dat, obs_draws)
   coords_camera <- st_coordinates(camera_sf)
   moran <- moran_perm(coords_camera, camera_diag$pearson,
                       nperm = MORAN_NPERM, two_sided = TRUE)
@@ -1762,7 +1754,7 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
     sprintf("Unique deployment start dates: %d", dplyr::n_distinct(dat$start_date)),
     "",
     "Diagnostics are based on Pearson residuals from the fitted model.",
-    "The month fixed effect already adjusts the mean by calendar camera-month; these diagnostics check residual temporal structure remaining after that adjustment.",
+    if (isTRUE(settings$use_month_effect)) "Residuals are assessed after adjustment for calendar month." else "This survey covers a single month and uses no month fixed effect.",
     "",
     lag1_line,
     acf_line
@@ -2519,89 +2511,21 @@ write_month_coefficients <- function(fit, model_dat, settings) {
   invisible(out)
 }
 
-# Posterior mean log-rate-ratio of a month versus the reference month.
-month_log_rate_ratio_mean <- function(fit, month, settings) {
-  if (is.null(month) || is.na(month) || !nzchar(month)) return(0)
-  if (!is.null(settings$month_reference) &&
-      !is.na(settings$month_reference) &&
-      month == settings$month_reference) {
-    return(0)
+# Per-month exposure weights used inside every draw of the survey-period rate.
+write_annualization_weights <- function(model_dat, settings) {
+  if (!isTRUE(settings$use_month_effect)) {
+    return(list(label = "single-period encounter-frequency surface", weights = NULL))
   }
-
-  term <- month_term_name(month)
-  fixed_names <- rownames(fit$summary.fixed)
-  if (term %in% fixed_names) {
-    return(as.numeric(fit$summary.fixed[term, "mean"]))
-  }
-
-  0
-}
-
-# Compute and write the effort-weighted month annualization factor.
-write_annualization_weights <- function(fit, model_dat, settings) {
-  if (!isTRUE(settings$use_month_effect) || !"month" %in% names(model_dat)) {
-    return(list(
-      factor = 1,
-      label = "single-period encounter-frequency surface",
-      weights = NULL
-    ))
-  }
-
-  effort_col <- if ("total_effort_days" %in% names(model_dat)) {
-    "total_effort_days"
-  } else if ("effort_days" %in% names(model_dat)) {
-    "effort_days"
-  } else {
-    stop("No effort column found for annualized prediction weighting.")
-  }
-
   month_effort <- model_dat %>%
-    dplyr::group_by(month) %>%
-    dplyr::summarise(
-      effort_days = sum(.data[[effort_col]], na.rm = TRUE),
-      .groups = "drop"
-    ) %>%
-    dplyr::filter(is.finite(effort_days), effort_days > 0) %>%
-    dplyr::arrange(month)
-
-  total_effort <- sum(month_effort$effort_days)
-  if (!nrow(month_effort) || !is.finite(total_effort) || total_effort <= 0) {
-    return(list(
-      factor = 1,
-      label = "single-period encounter-frequency surface",
-      weights = month_effort
-    ))
+    group_by(month) %>%
+    summarise(effort_days = sum(total_effort_days), .groups = "drop") %>%
+    arrange(month)
+  if (any(!is.finite(month_effort$effort_days) | month_effort$effort_days <= 0)) {
+    stop("Each mapped month must have positive finite exposure.")
   }
-
-  prediction_month <- settings$month_prediction
-  prediction_log_ratio <- month_log_rate_ratio_mean(fit, prediction_month, settings)
-
-  month_effort$weight <- month_effort$effort_days / total_effort
-  month_effort$log_rate_ratio_to_prediction_month <- vapply(
-    month_effort$month,
-    function(m) month_log_rate_ratio_mean(fit, m, settings) - prediction_log_ratio,
-    numeric(1)
-  )
-  month_effort$mean_rate_ratio_to_prediction_month <-
-    exp(month_effort$log_rate_ratio_to_prediction_month)
-  factor <- sum(month_effort$weight *
-                  month_effort$mean_rate_ratio_to_prediction_month)
-  month_effort$annualization_factor <- factor
-  month_effort$prediction_baseline_month <- prediction_month
-
-  readr::write_csv(month_effort,
-                   path_out(paste0(SURVEY_PREFIX, "_annualization_weights.csv")))
-
-  list(
-    factor = factor,
-    label = sprintf(
-      "annualized %s surface; baseline %s; factor %.3f",
-      SURVEY_YEAR,
-      prediction_month,
-      factor
-    ),
-    weights = month_effort
-  )
+  month_effort$weight <- month_effort$effort_days / sum(month_effort$effort_days)
+  readr::write_csv(month_effort, path_out(paste0(SURVEY_PREFIX, "_annualization_weights.csv")))
+  list(label = sprintf("effort-weighted %s survey-period surface", SURVEY_YEAR), weights = month_effort)
 }
 
 # Write the posterior hyperparameter summary table.
@@ -2617,88 +2541,6 @@ write_model_hyperparameters <- function(fit) {
 
 
 ## 12. Fit model and prediction maps -----------------------------------------
-
-# Fit the final INLA-SPDE mapping model used to produce the map surfaces.
-fit_final_model <- function(model_dat, settings, family) {
-  cat(sprintf("\n[wolf] fitting %s: family=%s\n", FINAL_MODEL_NAME, family))
-
-  model_dat <- model_dat %>% mutate(y = as.integer(wolf_events), intercept = 1)
-
-  camera_summary <- camera_summary_from_model(model_dat)
-  camera_sf <- camera_to_utm(camera_summary)
-  coords_camera <- st_coordinates(camera_sf)
-  colnames(coords_camera) <- c("x", "y")
-
-  obs_sf <- model_dat %>%
-    st_as_sf(coords = c("longitude", "latitude"), crs = 4326, remove = FALSE) %>%
-    st_transform(EPSG_UTM)
-  coords_obs <- st_coordinates(obs_sf)
-  colnames(coords_obs) <- c("x", "y")
-
-  pred_sf <- prediction_grid(camera_sf, settings)
-  coords_pred <- st_coordinates(pred_sf)
-  colnames(coords_pred) <- c("x", "y")
-  cat(sprintf("[wolf] prediction cells: %d at %.0f m\n",
-              nrow(pred_sf), settings$cell_size_m))
-
-  # The SPDE mesh is built on the camera locations; prediction cells are mapped
-  # onto that mesh by the projector matrix (A_pred) rather than becoming nodes.
-  spde_obj <- build_spatial(coords_camera, settings)
-
-  fixed_terms <- fixed_effect_terms(model_dat)
-  fixed_obs <- as.data.frame(model_dat[, fixed_terms, drop = FALSE])
-  fixed_pred <- prediction_fixed_effects(model_dat, fixed_terms, settings, nrow(pred_sf))
-
-  A_obs <- INLA::inla.spde.make.A(spde_obj$mesh, loc = coords_obs)
-  A_pred <- INLA::inla.spde.make.A(spde_obj$mesh, loc = coords_pred)
-
-  stack_obs <- INLA::inla.stack(
-    tag = "obs",
-    data = list(y = model_dat$y, e = model_dat$total_effort_days),
-    A = list(A_obs, 1),
-    effects = list(spatial = spde_obj$s_index, fixed = fixed_obs)
-  )
-
-  stack_pred <- INLA::inla.stack(
-    tag = "pred",
-    data = list(y = rep(NA_real_, nrow(pred_sf)), e = rep(100, nrow(pred_sf))),
-    A = list(A_pred, 1),
-    effects = list(spatial = spde_obj$s_index, fixed = fixed_pred)
-  )
-
-  stack_all <- INLA::inla.stack(stack_obs, stack_pred)
-  stack_data <- INLA::inla.stack.data(stack_all)
-
-  obs_index <- INLA::inla.stack.index(stack_all, tag = "obs")$data
-  pred_index <- INLA::inla.stack.index(stack_all, tag = "pred")$data
-
-  formula <- as.formula(
-    paste("y ~ 0 +",
-          paste(c(fixed_terms, "f(spatial, model = spde_obj$spde)"), collapse = " + "))
-  )
-
-  fit <- INLA::inla(
-    formula,
-    family = family,
-    data = stack_data,
-    E = stack_data$e,
-    control.predictor = list(
-      A = INLA::inla.stack.A(stack_all),
-      compute = TRUE,
-      link = 1
-    ),
-    control.compute = list(config = FALSE, dic = TRUE, waic = TRUE, cpo = TRUE),
-    control.fixed = make_control_fixed(fixed_terms),
-    control.family = make_control_family(family),
-    verbose = FALSE
-  )
-
-  list(fit = fit, stack_all = stack_all, obs_index = obs_index,
-       pred_index = pred_index, model_dat = model_dat,
-       camera_sf = camera_sf, pred_sf = pred_sf,
-       spde_obj = spde_obj, fixed_terms = fixed_terms)
-}
-
 
 # Fit the observed-data diagnostic model used for joint posterior sampling.
 fit_diagnostic_model <- function(model_dat, settings, family) {
@@ -2758,72 +2600,35 @@ fit_diagnostic_model <- function(model_dat, settings, family) {
        spde_obj = spde_obj, fixed_terms = fixed_terms)
 }
 
-# Build the annualized posterior mean/SD/CV prediction surfaces and rasters.
-make_prediction_outputs <- function(fit_obj, diag, settings, family) {
-  fit <- fit_obj$fit
-  pred_sf <- fit_obj$pred_sf
-  pred_index <- fit_obj$pred_index
-  eta_mean <- fit$summary.linear.predictor$mean[pred_index]
-  eta_sd <- fit$summary.linear.predictor$sd[pred_index]
-  eta_sd <- pmax(eta_sd, 1e-9)
-  annualization <- write_annualization_weights(fit, diag$model_dat, settings)
-  annual_factor <- annualization$factor
-
-  # Marginal posterior mean of the expected encounter frequency per 100 camera-days.
-  # This is the latent mean surface, not a draw of future observation noise.
-  rate100_latent_mean <- annual_factor * 100 * exp(eta_mean + 0.5 * eta_sd^2)
-  pred_sf$mean <- fam_mean(rate100_latent_mean, diag$pi_hat, family, diag$size_hat)
-
-  # Approximate posterior uncertainty in the latent mean surface from the marginal
-  # linear-predictor posterior. This avoids sampling the whole 36k-cell latent grid.
-  pred_sf$cv <- sqrt(expm1(eta_sd^2))
-  pred_sf$sd <- pred_sf$mean * pred_sf$cv
-  pred_sf$annualization_factor <- annual_factor
-
-  model_dat <- diag$model_dat
-  overall_rate <- 100 * sum(model_dat$y) / sum(model_dat$total_effort_days)
-
-  coords_pred <- st_coordinates(pred_sf)
-  pred_sf$x <- coords_pred[, 1]
-  pred_sf$y <- coords_pred[, 2]
-
-  wkt <- st_crs(pred_sf)$wkt
+# Project posterior draws from the observed-data fit. The five uncertainty
+# products describe the latent expected rate on the sampled-month effort mix.
+make_prediction_outputs <- function(fit_obj, settings, family, nsim = PPC_NSIM,
+                                    seed = 2024L, baseline_draws = NULL) {
+  model_dat <- fit_obj$model_dat
+  pred_sf <- prediction_grid(fit_obj$camera_sf, settings)
+  xy <- st_coordinates(pred_sf)[, 1:2, drop = FALSE]
+  summary <- joint_rate_map_summary(fit_obj$fit, fit_obj$spde_obj$mesh, xy,
+                                    model_dat, settings, family, nsim = nsim,
+                                    seed = seed, nonspatial_draws = baseline_draws)
+  annualization <- write_annualization_weights(model_dat, settings)
+  for (col in names(summary)) pred_sf[[col]] <- summary[[col]]
+  pred_sf$x <- xy[, 1]
+  pred_sf$y <- xy[, 2]
   pred_table <- st_drop_geometry(pred_sf)
+  readr::write_csv(pred_table, path_out(paste0(SURVEY_PREFIX, "_final_prediction_grid.csv")))
 
-  readr::write_csv(pred_table,
-                   path_out(paste0(SURVEY_PREFIX, "_final_prediction_grid.csv")))
-
-  make_raster <- function(col) {
-    terra::rast(pred_table[, c("x", "y", col)], type = "xyz", crs = wkt)
-  }
-
-  r_mean <- make_raster("mean")
-  r_sd <- make_raster("sd")
-  r_cv <- make_raster("cv")
-  names(r_mean) <- paste0(TARGET_SLUG, "_events_per_100_camera_days")
-  names(r_sd) <- "posterior_sd"
-  names(r_cv) <- "posterior_cv"
-
-  terra::writeRaster(r_mean,
-                     path_out(paste0(SURVEY_PREFIX,
-                                     "_final_predicted_events_per_100_days_mean.tif")),
-                     overwrite = TRUE)
-  terra::writeRaster(r_sd,
-                     path_out(paste0(SURVEY_PREFIX,
-                                     "_final_predicted_events_per_100_days_sd.tif")),
-                     overwrite = TRUE)
-  terra::writeRaster(r_cv,
-                     path_out(paste0(SURVEY_PREFIX,
-                                     "_final_predicted_events_per_100_days_cv.tif")),
-                     overwrite = TRUE)
-
-  rasters <- list(mean = r_mean, sd = r_sd, cv = r_cv)
-
-  plot_map_outputs(fit_obj$camera_sf, diag$model_dat, rasters, overall_rate,
-                   annualization)
-  invisible(list(pred_sf = pred_sf, rasters = rasters,
-                 overall_rate = overall_rate,
-                 annualization = annualization))
+  cols <- c("mean", "sd", "cv", "q025", "q975")
+  rasters <- setNames(lapply(cols, function(col) {
+    r <- terra::rast(pred_table[, c("x", "y", col)], type = "xyz", crs = st_crs(pred_sf)$wkt)
+    names(r) <- if (col == "mean") paste0(TARGET_SLUG, "_events_per_100_camera_days") else paste0("posterior_", col)
+    terra::writeRaster(r, path_out(paste0(SURVEY_PREFIX, "_final_predicted_events_per_100_days_",
+                                          col, ".tif")), overwrite = TRUE)
+    r
+  }), cols)
+  overall_rate <- 100 * sum(model_dat$y) / sum(model_dat$total_effort_days)
+  plot_map_outputs(fit_obj$camera_sf, model_dat, rasters, overall_rate, annualization)
+  invisible(list(pred_sf = pred_sf, summary = summary, rasters = rasters,
+                 annualization = annualization, overall_rate = overall_rate))
 }
 
 # Render and save the mean, SD, and CV map figures.
@@ -2834,7 +2639,7 @@ plot_map_outputs <- function(camera_sf, model_dat, rasters, overall_rate,
                   grepl("single-period", annualization$label, fixed = TRUE)) {
     ""
   } else {
-    "annualized "
+    "survey-period "
   }
 
   raster_to_df <- function(r, name) {
@@ -2932,218 +2737,10 @@ plot_map_outputs <- function(camera_sf, model_dat, rasters, overall_rate,
 
 ## 13. Spatial block cross-validation ----------------------------------------
 
-# Run spatial block cross-validation with a per-fold mesh rebuild.
+# Preserve the original entry point and result schema for existing callers.
 spatial_block_cv <- function(model_dat, settings, family, K = CV_K) {
-  cat(sprintf("\n[wolf] spatial block CV for %s (K=%d)\n", FINAL_MODEL_NAME, K))
-
-  model_dat <- model_dat %>% mutate(y = as.integer(wolf_events), intercept = 1)
-  fixed_terms <- fixed_effect_terms(model_dat)
-
-  camera_summary <- camera_summary_from_model(model_dat)
-  camera_sf <- camera_to_utm(camera_summary)
-  coords_camera <- st_coordinates(camera_sf)
-  colnames(coords_camera) <- c("x", "y")
-
-  row_sf <- model_dat %>%
-    st_as_sf(coords = c("longitude", "latitude"), crs = 4326, remove = FALSE) %>%
-    st_transform(EPSG_UTM)
-  coords_row <- st_coordinates(row_sf)
-  colnames(coords_row) <- c("x", "y")
-
-  y <- model_dat$y
-  effort <- model_dat$total_effort_days
-
-  K_final <- min(K, nrow(coords_camera) - 1L)
-  if (K_final < 2) {
-    cat("[wolf] spatial CV skipped: too few cameras.\n")
-    return(NULL)
-  }
-
-  fold <- tryCatch(
-    kmeans(scale(coords_camera), centers = K_final, nstart = 20)$cluster,
-    error = function(e) sample(rep_len(seq_len(K_final), nrow(coords_camera)))
-  )
-  row_fold <- fold[match(model_dat$plotID, camera_summary$plotID)]
-
-  rows <- list()
-  cam_rows <- list()
-  failed_folds <- character()
-
-  for (f in sort(unique(fold))) {
-    cat(sprintf("[wolf]   CV fold %s\n", f))
-    test <- which(row_fold == f)
-    train <- which(row_fold != f)
-
-    result <- tryCatch({
-      # Strict CV: train mesh only. Offset is large enough for edge-fold prediction.
-      train_camera_ids <- unique(model_dat$plotID[train])
-      train_camera_coords <- coords_camera[camera_summary$plotID %in% train_camera_ids, , drop = FALSE]
-      spde_obj <- build_spatial(train_camera_coords, settings)
-
-      A_train <- INLA::inla.spde.make.A(spde_obj$mesh,
-                                        loc = coords_row[train, , drop = FALSE])
-      A_test <- INLA::inla.spde.make.A(spde_obj$mesh,
-                                       loc = coords_row[test, , drop = FALSE])
-
-      fixed_train <- as.data.frame(model_dat[train, fixed_terms, drop = FALSE])
-      fixed_test <- as.data.frame(model_dat[test, fixed_terms, drop = FALSE])
-
-      stack_train <- INLA::inla.stack(
-        tag = "train",
-        data = list(y = y[train], e = effort[train]),
-        A = list(A_train, 1),
-        effects = list(spatial = spde_obj$s_index, fixed = fixed_train)
-      )
-
-      stack_test <- INLA::inla.stack(
-        tag = "test",
-        data = list(y = rep(NA_real_, length(test)), e = effort[test]),
-        A = list(A_test, 1),
-        effects = list(spatial = spde_obj$s_index, fixed = fixed_test)
-      )
-
-      stack_all <- INLA::inla.stack(stack_train, stack_test)
-      stack_data <- INLA::inla.stack.data(stack_all)
-
-      formula <- as.formula(
-        paste("y ~ 0 +",
-              paste(c(fixed_terms, "f(spatial, model = spde_obj$spde)"),
-                    collapse = " + "))
-      )
-
-      fit_fold <- INLA::inla(
-        formula,
-        family = family,
-        data = stack_data,
-        E = stack_data$e,
-        control.predictor = list(
-          A = INLA::inla.stack.A(stack_all),
-          compute = TRUE,
-          link = 1
-        ),
-        control.compute = list(config = TRUE),
-        control.fixed = make_control_fixed(fixed_terms),
-        control.family = make_control_family(family),
-        verbose = FALSE
-      )
-
-      test_index <- INLA::inla.stack.index(stack_all, tag = "test")$data
-      samples <- posterior_samples_safe(fit_fold, CV_NSIM)
-      test_draws <- build_posterior_draws(fit_fold, samples, test_index,
-                                          effort[test], family,
-                                          expected_n_stack = length(fit_fold$summary.linear.predictor$mean))
-      sim <- simulate_from_draws(test_draws, family)
-      Ey <- rowMeans(test_draws$fitted)
-      lo <- apply(sim, 1, quantile, 0.05, na.rm = TRUE)
-      hi <- apply(sim, 1, quantile, 0.95, na.rm = TRUE)
-
-      lpd <- vapply(seq_along(test), function(j) {
-        log_mean_exp(fam_logpmf(y[test[j]], test_draws$mu[j, ],
-                                test_draws$pi, family, test_draws$size))
-      }, numeric(1))
-
-      row_out <- data.frame(
-        fold = f,
-        plotID = model_dat$plotID[test],
-        deploymentID = model_dat$deploymentID[test],
-        month = model_dat$month[test],
-        y = y[test],
-        Ey = Ey,
-        effort_days = effort[test],
-        rate_obs = 100 * y[test] / effort[test],
-        rate_pred = 100 * Ey / effort[test],
-        lpd = lpd,
-        lo90 = lo,
-        hi90 = hi,
-        covered_90 = y[test] >= lo & y[test] <= hi
-      )
-
-      group <- as.factor(model_dat$plotID[test])
-      sim_cam <- aggregate_matrix_by_group(sim, group)
-      if (is.null(dim(sim_cam))) sim_cam <- matrix(sim_cam, nrow = 1)
-      y_cam <- as.numeric(rowsum(y[test], group)[, 1])
-      effort_cam <- as.numeric(rowsum(effort[test], group)[, 1])
-      Ey_cam <- rowMeans(sim_cam)
-      lo_cam <- apply(sim_cam, 1, quantile, 0.05, na.rm = TRUE)
-      hi_cam <- apply(sim_cam, 1, quantile, 0.95, na.rm = TRUE)
-      cam_ids <- rownames(rowsum(y[test], group))
-
-      cam_out <- data.frame(
-        fold = f,
-        plotID = cam_ids,
-        y = y_cam,
-        Ey = Ey_cam,
-        effort_days = effort_cam,
-        rate_obs = 100 * y_cam / effort_cam,
-        rate_pred = 100 * Ey_cam / effort_cam,
-        lo90 = lo_cam,
-        hi90 = hi_cam,
-        covered_90 = y_cam >= lo_cam & y_cam <= hi_cam
-      )
-
-      list(row = row_out, camera = cam_out)
-    }, error = function(e) {
-      failed_folds <<- c(failed_folds, paste0(f, ": ", conditionMessage(e)))
-      NULL
-    })
-
-    if (!is.null(result)) {
-      rows[[length(rows) + 1L]] <- result$row
-      cam_rows[[length(cam_rows) + 1L]] <- result$camera
-    }
-  }
-
-  if (length(failed_folds)) {
-    stop("[wolf] spatial CV failed for fold(s): ",
-         paste(failed_folds, collapse = "; "))
-  }
-  if (!length(rows)) stop("[wolf] spatial CV produced no successful folds.")
-
-  cv_row <- do.call(rbind, rows)
-  cv_cam <- do.call(rbind, cam_rows)
-
-  readr::write_csv(cv_row, path_out(paste0(SURVEY_PREFIX, "_final_spatial_block_cv_rows.csv")))
-  readr::write_csv(cv_cam, path_out(paste0(SURVEY_PREFIX, "_final_spatial_block_cv_camera.csv")))
-
-  summary <- bind_rows(
-    data.frame(
-      level = "model_row",
-      metric = c("mean_log_predictive_density", "rmse_count",
-                 "rmse_rate_per100", "coverage_90"),
-      value = c(mean(cv_row$lpd),
-                sqrt(mean((cv_row$y - cv_row$Ey)^2)),
-                sqrt(mean((cv_row$rate_obs - cv_row$rate_pred)^2)),
-                mean(cv_row$covered_90))
-    ),
-    data.frame(
-      level = "camera",
-      metric = c("rmse_count", "rmse_rate_per100", "coverage_90"),
-      value = c(sqrt(mean((cv_cam$y - cv_cam$Ey)^2)),
-                sqrt(mean((cv_cam$rate_obs - cv_cam$rate_pred)^2)),
-                mean(cv_cam$covered_90))
-    )
-  )
-
-  readr::write_csv(summary,
-                   path_out(paste0(SURVEY_PREFIX, "_final_spatial_block_cv_summary.csv")))
-
-  cat(sprintf(
-    "[wolf] spatial CV rows: mean LPD %.3f | RMSE count %.2f | RMSE rate %.2f | 90%% coverage %.2f\n",
-    summary$value[summary$level == "model_row" & summary$metric == "mean_log_predictive_density"],
-    summary$value[summary$level == "model_row" & summary$metric == "rmse_count"],
-    summary$value[summary$level == "model_row" & summary$metric == "rmse_rate_per100"],
-    summary$value[summary$level == "model_row" & summary$metric == "coverage_90"]
-  ))
-  cat(sprintf(
-    "[wolf] spatial CV cameras: RMSE count %.2f | RMSE rate %.2f | 90%% coverage %.2f\n",
-    summary$value[summary$level == "camera" & summary$metric == "rmse_count"],
-    summary$value[summary$level == "camera" & summary$metric == "rmse_rate_per100"],
-    summary$value[summary$level == "camera" & summary$metric == "coverage_90"]
-  ))
-
-  list(row = cv_row, camera = cv_cam, summ = summary)
+  matched_spatial_block_cv(model_dat, settings, family, K)
 }
-
 
 ## 14. Reporting --------------------------------------------------------------
 
@@ -3197,7 +2794,6 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
   failures <- diagnostic_failures(diag)
   passes_required <- isTRUE(diag$diagnostics_ok)
   n_cameras <- dplyr::n_distinct(model_dat$plotID)
-  annualization <- prediction$annualization
 
   cv_lines <- if (!is.null(cv)) {
     c(
@@ -3231,6 +2827,24 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
 
 
 
+  if (!is.null(cv$matched_scores)) {
+    pooled <- cv$matched_scores[cv$matched_scores$fold == "pooled", ]
+    compare_metric <- function(label, level, metric) {
+      rows <- pooled[pooled$level == level & pooled$metric == metric, ]
+      values <- setNames(rows$value, rows$model)
+      sprintf("  %s: %.3f / %.3f", label, values["spatial"], values["nonspatial"])
+    }
+    cv_lines <- c("", "Matched spatial block cross-validation (spatial / nonspatial):",
+                  compare_metric("Row mean log predictive density", "model_row", "mean_log_predictive_density"),
+                  compare_metric("Row RMSE count", "model_row", "rmse_count"),
+                  compare_metric("Row RMSE rate /100", "model_row", "rmse_rate_per100"),
+                  compare_metric("Row 90% predictive coverage", "model_row", "coverage_90"),
+                  compare_metric("Camera RMSE count", "camera", "rmse_count"),
+                  compare_metric("Camera RMSE rate /100", "camera", "rmse_rate_per100"),
+                  compare_metric("Camera 90% predictive coverage", "camera", "coverage_90"),
+                  "  The matched score CSV contains per-fold scores and Monte Carlo diagnostics.")
+  }
+
   temporal_lines <- if (!is.null(temporal_diag) &&
                         !is.null(temporal_diag$lag_summary)) {
     lag1 <- temporal_diag$lag_summary %>% filter(lag == 1L)
@@ -3245,7 +2859,7 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
     c(
       "",
       "Temporal residual autocorrelation diagnostics:",
-      "  Month is included as a fixed effect; these diagnostics check residual temporal structure after that adjustment.",
+      if (isTRUE(settings$use_month_effect)) "  Residuals are assessed after adjustment for calendar month." else "  Single-month survey with a spatial field and intercept.",
       if (nrow(lag1)) {
         sprintf(
           "  Within-camera lag-1 residual correlation: r = %.3f, p = %.4g, n pairs = %d, median gap = %.1f days",
@@ -3311,9 +2925,7 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
     if (isTRUE(settings$use_month_effect)) {
       c("  Calendar camera-month is included as a fixed effect after aligning effort and events by eventStart month.",
         sprintf("  Coefficient-coding baseline month: %s", MONTH_REFERENCE),
-        sprintf("  Prediction-stack baseline month used internally: %s", MONTH_PREDICTION),
-        sprintf("  Map aggregation: effort-weighted annualized %s surface; scale factor %.3f.",
-                SURVEY_YEAR, annualization$factor))
+        sprintf("  Map aggregation: sampled %s months, effort-weighted within each joint posterior draw.", SURVEY_YEAR))
     } else {
       c(sprintf("  Single period only (%s); no month fixed effect fitted.", MONTH_REFERENCE),
         "  Map aggregation: single-period prediction surface (no annualization; scale factor 1.000).")
@@ -3352,7 +2964,13 @@ write_manifest <- function(model_dat, diag, cv) {
     month_effect = isTRUE(settings$use_month_effect),
     diagnostics_ok = isTRUE(diag$diagnostics_ok),
     spatial_cv_run = !is.null(cv),
-    run_profile = RUN_PROFILE
+    run_profile = RUN_PROFILE,
+    rate_map_method = "joint_posterior_survey_period",
+    map_draws = PPC_NSIM,
+    map_seed = 2024L,
+    matched_cv_seed = if (!is.null(cv)) 1729L else NA_integer_,
+    matched_cv_draws_per_fold = if (!is.null(cv)) CV_NSIM else NA_integer_,
+    hotspot_sensitivity_run = RUN_PRIOR_SENSITIVITY && RUN_MESH_SENSITIVITY
   )
   readr::write_csv(manifest, path_out(paste0(SURVEY_PREFIX, "_run_manifest.csv")))
   invisible(manifest)
@@ -3409,7 +3027,7 @@ mesh_n_vertices <- function(fit_result) {
 # Fit an observed-data model for a given family (used by comparison and screening).
 fit_observed_model_generic <- function(model_dat, settings, family,
                                        spatial = TRUE,
-                                       model_label = "model") {
+                                       model_label = "model", config = FALSE) {
   family <- fit_family(family)
   dat <- model_dat %>% mutate(y = as.integer(wolf_events), intercept = 1)
   fixed_terms <- fixed_effect_terms(dat)
@@ -3424,7 +3042,7 @@ fit_observed_model_generic <- function(model_dat, settings, family,
       data = dat,
       E = dat$total_effort_days,
       control.predictor = list(compute = TRUE, link = 1),
-      control.compute = list(config = FALSE, dic = TRUE, waic = TRUE, cpo = TRUE),
+      control.compute = list(config = config, dic = TRUE, waic = TRUE, cpo = TRUE),
       control.fixed = make_control_fixed(fixed_terms),
       control.family = make_control_family(family),
       verbose = FALSE
@@ -3473,7 +3091,7 @@ fit_observed_model_generic <- function(model_dat, settings, family,
       compute = TRUE,
       link = 1
     ),
-    control.compute = list(config = FALSE, dic = TRUE, waic = TRUE, cpo = TRUE),
+    control.compute = list(config = config, dic = TRUE, waic = TRUE, cpo = TRUE),
     control.fixed = make_control_fixed(fixed_terms),
     control.family = make_control_family(family),
     verbose = FALSE
@@ -3585,7 +3203,7 @@ mesh_settings_variants <- function(settings) {
 }
 
 # Refit under mesh variants and report WAIC/hyperparameter stability.
-run_mesh_sensitivity <- function(model_dat, settings, family) {
+run_mesh_sensitivity <- function(model_dat, settings, family, fit_summaries = list()) {
   if (!isTRUE(RUN_MESH_SENSITIVITY)) {
     writeLines("Mesh sensitivity skipped by profile or WOLF_RUN_MESH_SENSITIVITY.",
                path_out(paste0(SURVEY_PREFIX, "_MESH_SENSITIVITY_SKIPPED.txt")))
@@ -3600,17 +3218,19 @@ run_mesh_sensitivity <- function(model_dat, settings, family) {
   for (nm in names(variants)) {
     stg <- variants[[nm]]
     label <- paste0("final_", nm, "_mesh")
-    res <- tryCatch(
-      fit_observed_model_generic(model_dat, stg, family,
-                                 spatial = TRUE,
-                                 model_label = label),
-      error = function(e) {
-        failures <<- c(failures, paste0(label, ": ", conditionMessage(e)))
-        NULL
-      }
-    )
-    if (!is.null(res)) {
-      sm <- summarise_fitted_model(res, note = nm)
+    sm <- fit_summaries[[paste0("mesh_", nm)]]
+    if (is.null(sm)) {
+      res <- tryCatch(fit_observed_model_generic(model_dat, stg, family,
+                                                spatial = TRUE, model_label = label),
+                      error = function(e) {
+                        failures <<- c(failures, paste0(label, ": ", conditionMessage(e)))
+                        NULL
+                      })
+      if (!is.null(res)) sm <- summarise_fitted_model(res)
+    }
+    if (!is.null(sm)) {
+      sm$model <- label
+      sm$note <- nm
       sm$mesh_cutoff_m <- stg$mesh_cutoff_m
       sm$mesh_max_edge_inner_m <- stg$mesh_max_edge[1]
       sm$mesh_max_edge_outer_m <- stg$mesh_max_edge[2]
@@ -3660,17 +3280,17 @@ write_workflow_order_report <- function() {
     "5. Prior-influence screen",
     "   Fit the selected model with the chosen priors and quantify which priors may be influential or in tension with the data.",
     "",
-    "6. Prior sensitivity",
-    "   Rerun reasonable alternatives for the priors flagged by the screen, plus core spatial and likelihood priors.",
+    "6. Posterior predictive diagnostics",
+    "   Sample the observed-data posterior and check simulated counts and spatial and temporal residuals.",
     "",
-    "7. Final model fit and mapping",
-    "   Fit the configured final model with the chosen priors and predict relative encounter frequency per 100 camera-days.",
+    "7. Joint posterior mapping",
+    "   Project the field and average the month-specific rates within each draw. Export means, SDs, CVs and pointwise 95% credible bounds.",
     "",
-    "8. Final model diagnostics",
-    "   Run posterior predictive checks, PIT, Pearson residual checks, Moran's I, semivariogram, residual covariate plots, and temporal lag/ACF-style checks.",
+    "8. Prior, mesh and hotspot sensitivity",
+    "   Compare the spatial field to the fitted nonspatial baseline on the same grid under every distinct declared variant.",
     "",
     "9. Robustness checks",
-    "   Run spatial block cross-validation and mesh sensitivity.",
+    "   Hold out the same camera blocks for the spatial field and its matched nonspatial baseline.",
     "",
     "10. Interpretation and limitations",
     "   Report that the output is relative encounter frequency, not abundance, density, occupancy, or population size."
@@ -3944,19 +3564,9 @@ restore_prior_state <- function(state) {
   invisible(TRUE)
 }
 
-# Refit under perturbed priors and report WAIC/hyperparameter stability.
-run_prior_sensitivity <- function(model_dat, settings, family, observed_daily_rate) {
-  if (!isTRUE(RUN_PRIOR_SENSITIVITY)) {
-    writeLines("Prior sensitivity skipped by profile or WOLF_RUN_PRIOR_SENSITIVITY.",
-               path_out(paste0(SURVEY_PREFIX, "_PRIOR_SENSITIVITY_SKIPPED.txt")))
-    return(NULL)
-  }
-
-  cat("\n[wolf] running prior sensitivity\n")
-  old <- save_prior_state(settings)
-  on.exit(restore_prior_state(old), add = TRUE)
-
-  variants <- list(
+# The diagnostic and hotspot refits share the same named prior settings.
+prior_settings_variants <- function(settings, observed_daily_rate) {
+  list(
     final_current = list(
       settings = settings,
       intercept_mean = log(observed_daily_rate),
@@ -4018,30 +3628,51 @@ run_prior_sensitivity <- function(model_dat, settings, family, observed_daily_ra
       note = "wider spatial-range prior median"
     )
   )
+}
+
+with_prior_variant <- function(v, expression) {
+  previous <- save_prior_state(v$settings)
+  on.exit(restore_prior_state(previous), add = TRUE)
+  PRIOR_INTERCEPT_MEAN <<- v$intercept_mean
+  PRIOR_INTERCEPT_PREC <<- v$intercept_prec
+  PRIOR_ZI_LOGIT_MEAN <<- v$zi_mean
+  PRIOR_ZI_LOGIT_PREC <<- v$zi_prec
+  PRIOR_NB_LOGSIZE_MEAN <<- v$nb_mean
+  PRIOR_NB_LOGSIZE_PREC <<- v$nb_prec
+  force(expression)
+}
+
+# Refit under perturbed priors and report WAIC/hyperparameter stability.
+run_prior_sensitivity <- function(model_dat, settings, family, observed_daily_rate, fit_summaries = list()) {
+  if (!isTRUE(RUN_PRIOR_SENSITIVITY)) {
+    writeLines("Prior sensitivity skipped by profile or WOLF_RUN_PRIOR_SENSITIVITY.",
+               path_out(paste0(SURVEY_PREFIX, "_PRIOR_SENSITIVITY_SKIPPED.txt")))
+    return(NULL)
+  }
+
+  cat("\n[wolf] running prior sensitivity\n")
+  old <- save_prior_state(settings)
+  on.exit(restore_prior_state(old), add = TRUE)
+
+  variants <- prior_settings_variants(settings, observed_daily_rate)
 
   rows <- list()
   failures <- character()
   for (nm in names(variants)) {
     v <- variants[[nm]]
-    PRIOR_INTERCEPT_MEAN <<- v$intercept_mean
-    PRIOR_INTERCEPT_PREC <<- v$intercept_prec
-    PRIOR_ZI_LOGIT_MEAN <<- v$zi_mean
-    PRIOR_ZI_LOGIT_PREC <<- v$zi_prec
-    PRIOR_NB_LOGSIZE_MEAN <<- v$nb_mean
-    PRIOR_NB_LOGSIZE_PREC <<- v$nb_prec
-
-    res <- tryCatch(
-      fit_observed_model_generic(model_dat, v$settings, family,
-                                 spatial = TRUE,
-                                 model_label = paste0("prior_", nm)),
-      error = function(e) {
+    sm <- fit_summaries[[paste0("prior_", nm)]]
+    if (is.null(sm)) {
+      res <- tryCatch(with_prior_variant(v, fit_observed_model_generic(
+        model_dat, v$settings, family, spatial = TRUE, model_label = paste0("prior_", nm)
+      )), error = function(e) {
         failures <<- c(failures, paste0(nm, ": ", conditionMessage(e)))
         NULL
-      }
-    )
-
-    if (!is.null(res)) {
-      sm <- summarise_fitted_model(res, note = v$note)
+      })
+      if (!is.null(res)) sm <- summarise_fitted_model(res)
+    }
+    if (!is.null(sm)) {
+      sm$model <- paste0("prior_", nm)
+      sm$note <- v$note
       sm$prior_variant <- nm
       sm$intercept_prior_mean <- v$intercept_mean
       sm$intercept_prior_sd <- 1 / sqrt(v$intercept_prec)
@@ -4125,14 +3756,14 @@ write_science_checks_summary_ordered <- function(model_comparison, prior_influen
     "",
     "3. Prior sensitivity:",
     prior_line,
-    "  Stable hyperparameters and similar criteria across priors support prior robustness.",
+    "  The hotspot scenarios and region tables quantify the spatial stability across priors.",
     "",
     "4. Mesh sensitivity:",
     mesh_line,
-    "  Stable spatial range/SD and similar WAIC across meshes support mesh robustness.",
+    "  The hotspot stability raster identifies the cells retained across all assessed meshes and priors.",
     "",
     "5. Full-map prediction domain:",
-    "  Final maps use the buffered convex-hull domain only. Disk-based prediction maps have been removed by design.",
+    "  Final maps cover the buffered camera convex hull.",
     "",
     "Interpretation reminder:",
     "  These models estimate relative encounter frequency only."
@@ -4141,6 +3772,61 @@ write_science_checks_summary_ordered <- function(model_comparison, prior_influen
   invisible(lines)
 }
 
+
+# The PPC needs only the observed predictors and the draw-specific hyperparameters.
+sample_diagnostic_predictors <- function(obj, nsim) {
+  tags <- obj$fit$misc$configs$contents$tag
+  tag <- if ("APredictor" %in% tags) "APredictor" else "Predictor"
+  selected <- setNames(list(seq_len(max(obj$obs_index))), tag)
+  read_batch <- cv_predictor_reader(obj$fit, nsim, 973L, selected,
+                                    sample_batch = hotspot_draw_batch(obj$spde_obj$mesh))
+  out <- vector("list", nsim)
+  repeat {
+    batch <- read_batch()
+    if (is.null(batch)) break
+    out[batch$ids] <- batch$samples
+  }
+  out
+}
+
+# One fit and one projection per distinct model specification. Only compact
+# diagnostic summaries survive between variants. The same simulations are used
+# for each fit's published mean map and hotspot comparison.
+run_joint_survey_maps <- function(obj, settings, family, nsim, sensitivity = TRUE,
+                                  seed = 2024L) {
+  dat <- obj$model_dat
+  baseline <- if (sensitivity) hotspot_baseline_draws(dat, settings, family, nsim,
+                                                       seed + 10000L) else NULL
+  prediction <- make_prediction_outputs(obj, settings, family, nsim, seed, baseline)
+  metrics <- list()
+  if (sensitivity) {
+    rate <- sum(dat$wolf_events) / sum(dat$total_effort_days)
+    catalog <- hotspot_variants(settings, rate)
+    xy <- st_coordinates(prediction$pred_sf)
+    put_metrics <- function(key, result) {
+      result$model_label <- key
+      result$family <- family
+      result$spatial <- TRUE
+      sm <- summarise_fitted_model(result)
+      aliases <- catalog$aliases$scenario[catalog$aliases$unique_scenario == key]
+      for (alias in aliases) metrics[[alias]] <<- sm
+    }
+    put_metrics("reference", obj)
+    project_variant <- function(key) {
+      v <- catalog$variants[[key]]
+      if (is.null(v)) return(NULL)
+      cat(sprintf("[%s] projecting hotspot scenario %s\n", SURVEY_PREFIX, key))
+      result <- with_prior_variant(v, fit_diagnostic_model(dat, v$settings, family))
+      put_metrics(key, result)
+      joint_rate_map_summary(result$fit, result$spde_obj$mesh, xy, dat, v$settings, family,
+                            nsim = nsim, seed = seed, nonspatial_draws = baseline,
+                            sample_batch = hotspot_draw_batch(result$spde_obj$mesh))
+    }
+    run_hotspot_stability(dat, settings, family, prediction$pred_sf, obj, nsim, seed,
+                          baseline, prediction$summary, get_variant_summary = project_variant)
+  }
+  list(prediction = prediction, fit_summaries = metrics)
+}
 
 ## 17. Main run ---------------------------------------------------------------
 
@@ -4181,44 +3867,14 @@ model_comparison <- run_model_comparison(model_dat, settings)
 # 4. Provisional final-model decision report. The configured family is fixed in this script; this report documents whether the configured NB model is supported.
 write_model_choice_report(model_comparison)
 
-# 5. Prior-influence screen after model comparison and before sensitivity runs.
-# This observed-data fit is inexpensive relative to the final mapping fit and is
-# used only to decide which priors deserve explicit sensitivity checks.
-cat("\n[wolf] running prior-influence screen before sensitivity reruns\n")
-prior_screen_fit <- fit_observed_model_generic(
-  model_dat,
-  settings,
-  family,
-  spatial = TRUE,
-  model_label = "prior_influence_screen"
-)
-prior_influence <- write_prior_influence_diagnostics(
-  prior_screen_fit$fit,
-  settings,
-  family,
-  label = "pre_sensitivity"
-)
-
-# 6. Prior sensitivity after the influence screen and before the final map.
-prior_sensitivity <- run_prior_sensitivity(model_dat, settings, family, observed_daily_rate)
-
-# Restore the chosen final relaxed priors after the sensitivity loop.
-PRIOR_INTERCEPT_MEAN <- log(observed_daily_rate)
-PRIOR_INTERCEPT_PREC <- 1 / 2.5^2
-PRIOR_ZI_LOGIT_MEAN <- qlogis(0.05)  # skeptical but flexible NB prior
-PRIOR_ZI_LOGIT_PREC <- 1 / 1.5^2
-PRIOR_NB_LOGSIZE_MEAN <- log(2)
-PRIOR_NB_LOGSIZE_PREC <- 1 / 2^2
-
-# 7. Main final model fit and mapping fit.
-fit_obj <- fit_final_model(model_dat, settings, family)
-
-# 8. Final diagnostics from observed-data diagnostic fit with posterior samples.
+# Use one observed-data fit for posterior maps, diagnostics and the current-prior screen.
 diag_fit_obj <- fit_diagnostic_model(model_dat, settings, family)
-
+prior_influence <- write_prior_influence_diagnostics(diag_fit_obj$fit, settings,
+                                                     family, label = "pre_sensitivity")
 cat(sprintf("\n[wolf] drawing %d posterior samples for PPC and diagnostics from observed-data fit\n", PPC_NSIM))
-ppc_samples <- posterior_samples_safe(diag_fit_obj$fit, PPC_NSIM)
+ppc_samples <- sample_diagnostic_predictors(diag_fit_obj, PPC_NSIM)
 
+set.seed(974L)
 diag <- compute_diagnostics(
   fit = diag_fit_obj$fit,
   samples = ppc_samples,
@@ -4235,14 +3891,23 @@ write_prior_posterior_plots(diag_fit_obj$fit, settings, family)
 write_month_coefficients(diag_fit_obj$fit, diag$model_dat, settings)
 write_model_hyperparameters(diag_fit_obj$fit)
 
-prediction <- make_prediction_outputs(fit_obj, diag, settings, family)
-
-# 9. Robustness checks after the final model is fitted.
-cv <- NULL
-if (RUN_SPATIAL_CV) {
-  cv <- spatial_block_cv(model_dat, settings, family, K = CV_K)
+rm(ppc_samples)
+gc(verbose = FALSE)
+map_run <- run_joint_survey_maps(diag_fit_obj, settings, family, PPC_NSIM,
+                                 sensitivity = RUN_PRIOR_SENSITIVITY && RUN_MESH_SENSITIVITY)
+prediction <- map_run$prediction
+prior_sensitivity <- run_prior_sensitivity(model_dat, settings, family, observed_daily_rate,
+                                          map_run$fit_summaries)
+mesh_sensitivity <- run_mesh_sensitivity(model_dat, settings, family, map_run$fit_summaries)
+cv <- if (RUN_SPATIAL_CV) spatial_block_cv(model_dat, settings, family, K = CV_K) else NULL
+if (!is.null(cv) && RUN_PRIOR_SENSITIVITY && RUN_MESH_SENSITIVITY) {
+  annotate_hotspot_camera_support(
+    path_out(paste0(SURVEY_PREFIX, "_hotspot_regions.csv")),
+    path_out(paste0(SURVEY_PREFIX, "_hotspot_stability.tif")),
+    model_dat, cv$paired_camera_rates
+  )
 }
-mesh_sensitivity <- run_mesh_sensitivity(model_dat, settings, family)
+
 # 10. Final summaries.
 write_science_checks_summary_ordered(model_comparison, prior_influence, prior_sensitivity, mesh_sensitivity)
 write_validation_report(model_dat, diag, cv, prediction, temporal_diag)
@@ -4303,9 +3968,9 @@ cat(sprintf("Key files are prefixed '%s_' (diagnostic files also carry the model
 cat("  _ORDERED_WORKFLOW.txt, _EXPLORATORY_REPORT.txt, _model_choice_report.txt\n")
 cat("  _validation_report.txt, _science_checks_summary.txt\n")
 cat("  _model_comparison.csv / .txt, _prior_sensitivity.csv / .txt, _mesh_sensitivity.csv / .txt\n")
-cat("  _final_predicted_events_per_100_days_mean/sd/cv.tif and _final_event_frequency_*.png\n")
+cat("  _final_predicted_events_per_100_days_{mean,sd,cv,q025,q975}.tif and _final_event_frequency_*.png\n")
 cat("  <model>_posterior_predictive_check.csv, <model>_temporal_autocorrelation_report.txt\n")
 cat("  _hyperparameters.csv, _month_coefficients.csv, _month_observed_summary.csv\n")
-cat("  _final_spatial_block_cv_summary.csv (if CV was run), _run_manifest.csv\n")
+cat("  _matched_spatial_block_cv_scores.csv, _hotspot_stability.tif, _hotspot_regions.csv and _run_manifest.csv\n")
 
 ###############################################################################

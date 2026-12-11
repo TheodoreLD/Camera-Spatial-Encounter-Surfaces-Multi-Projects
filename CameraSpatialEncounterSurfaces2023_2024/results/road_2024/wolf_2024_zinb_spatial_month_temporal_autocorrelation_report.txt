@@ -5,7 +5,7 @@ Cameras used: 60
 Unique deployment start dates: 28
 
 Diagnostics are based on Pearson residuals from the fitted model.
-The month fixed effect already adjusts the mean by calendar camera-month; these diagnostics check residual temporal structure remaining after that adjustment.
+Residuals are assessed after adjustment for calendar month.
 
-Within-camera lag-1 residual correlation: r = -0.181, p = 0.002179, n pairs = 284, cameras = 60, median gap = 12.7 days.
-Date-ordered ACF of mean residuals: lag-1 ACF = 0.256.
+Within-camera lag-1 residual correlation: r = -0.178, p = 0.002553, n pairs = 284, cameras = 60, median gap = 12.7 days.
+Date-ordered ACF of mean residuals: lag-1 ACF = 0.254.

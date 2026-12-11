@@ -6,30 +6,31 @@ Cameras: 60 | model rows: 116 | positive rows: 81 | events: 303 | effort: 1783.4
 
 Validation:
   PPC method: joint_posterior
-  Pearson dispersion, model rows: 0.614
-  Pearson dispersion, camera aggregates: 0.260
+  Pearson dispersion, model rows: 0.616
+  Pearson dispersion, camera aggregates: 0.232
   Camera-level PPC total events pass: TRUE
   Camera-level PPC zero fraction pass: TRUE
   Camera-level PPC max count pass: TRUE
-  Residual Moran's I: -0.039; expected -0.017; two-sided p = 0.246
+  Residual Moran's I: -0.039; expected -0.017; two-sided p = 0.244
   Residual Moran pass: TRUE
-  Row PIT KS p: 0.03056
-  Camera PIT KS p: 1.565e-05
+  Row PIT KS p: 0.03658
+  Camera PIT KS p: 0.00026
   Passes required checks: TRUE
 
-Spatial block cross-validation:
-  Row mean LPD: -2.101
-  Row RMSE count: 3.52
-  Row RMSE rate /100: 22.46
-  Row 90% coverage: 0.94
-  Camera RMSE count: 5.41
-  Camera RMSE rate /100: 17.66
-  Camera 90% coverage: 0.92
+Matched spatial block cross-validation (spatial / nonspatial):
+  Row mean log predictive density: -2.113 / -2.472
+  Row RMSE count: 3.592 / 3.332
+  Row RMSE rate /100: 22.822 / 21.739
+  Row 90% predictive coverage: 0.940 / 0.793
+  Camera RMSE count: 5.532 / 5.094
+  Camera RMSE rate /100: 18.074 / 16.683
+  Camera 90% predictive coverage: 0.917 / 0.600
+  The matched score CSV contains per-fold scores and Monte Carlo diagnostics.
 
 Temporal residual autocorrelation diagnostics:
-  Month is included as a fixed effect; these diagnostics check residual temporal structure after that adjustment.
-  Within-camera lag-1 residual correlation: r = -0.412, p = 0.001622, n pairs = 56, median gap = 6.4 days
-  Date-ordered mean residual ACF, lag 1: -0.123
+  Single-month survey with a spatial field and intercept.
+  Within-camera lag-1 residual correlation: r = -0.409, p = 0.001752, n pairs = 56, median gap = 6.4 days
+  Date-ordered mean residual ACF, lag 1: -0.108
 
 Priors:
   Field range: PC prior, P(range < 5000 m) = 0.50

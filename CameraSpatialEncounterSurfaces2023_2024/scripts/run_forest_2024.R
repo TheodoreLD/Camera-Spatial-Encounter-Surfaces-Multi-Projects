@@ -2,14 +2,11 @@
 ###############################################################################
 # Runner: Forest-camera 2024 -- negative-binomial spatial-month encounter surface
 # -----------------------------------------------------------------------------
-# Thin entry point. The forest survey arrives as a single dated flat file rather
-# than separate deployment/observation tables (SURVEY_DATA_SHAPE = "forest_flat"),
-# but it runs the IDENTICAL ordered workflow as the road surveys through the
-# shared analysis library: exploratory checks, candidate model comparison
-# (Poisson/NB/ZINB by WAIC/DIC), prior-influence screen, prior/mesh sensitivity,
-# final mapping fit, diagnostics, spatial block cross-validation, and the
-# annualized posterior mean/SD/CV maps. The forest spatial scale is much shorter
-# than the road surveys', so the mesh and prediction grid are finer here.
+# The forest flat file supplies deployment dates, sites and event IDs. The
+# negative-binomial model accounts for camera effort and calendar month. Joint
+# posterior draws produce the survey-period mean, SD, CV and 95% credible limits
+# on the 60 m grid. Matched spatial folds assess predictive gain, and the hotspot
+# analysis compares cells across priors and meshes.
 #
 # Usage:
 #   Rscript scripts/run_forest_2024.R

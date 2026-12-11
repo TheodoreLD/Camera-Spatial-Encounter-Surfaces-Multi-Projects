@@ -32,30 +32,24 @@ the folder holding them; the forest flat file can be overridden separately with
 
 ## Reproducing The Published Results
 
-Every file under `results/` was generated with the publication profile:
+Run the relevant script with the same input CSVs and the publication profile,
+for example:
 
 ```bash
 WOLF_RUN_PROFILE=final Rscript scripts/run_road_2023.R
 ```
 
-`WOLF_RUN_PROFILE` controls simulation effort — `quick` (no spatial CV),
-`balanced` (the default), or `final`. The committed outputs all record
-`run_profile,final` in their `_run_manifest.csv`, so anything else will not
-reproduce them.
+The runner uses joint posterior draws to estimate the mean, SD, CV and
+pointwise 95% credible limits of the expected rate per 100 camera-days.
+For multi-month surveys, `_annualization_weights.csv` records each `month`,
+its `effort_days` and its survey-wide `weight`. The two March surveys each
+have one month of effort.
 
-Two classes of difference are expected even from an exact rerun, and neither
-changes any reported conclusion:
-
-- INLA's optimizer converges to slightly different points between runs,
-  shifting hyperparameters and WAIC in the 5th to 7th significant figure.
-- The simulation-based diagnostics (posterior predictive checks, Moran
-  permutation tests, PIT, spatial block cross-validation) depend on the RNG
-  stream, so they move in the 2nd to 3rd decimal even under the fixed seed.
-
-The mapped GeoTIFF surfaces are stable to within roughly 1e-03 relative
-difference, and the diagnostic gate outcomes and model selection are
-reproducible exactly. See `results/session_info.txt` for the R and INLA
-versions used.
+The final profile runs spatial and nonspatial models on matched geographic
+folds and compares hotspot regions across prior and mesh settings. The
+manifest records the run profile. The hotspot methods file records the
+number of posterior draws. Numerical optimisation, software versions and
+finite posterior sampling can affect the results of a rerun. [Software versions](../results/session_info.txt) · [Study methods](../README.md) · [Results and map files](../results/README.md)
 
 ## Required Files
 
@@ -144,7 +138,7 @@ relative human-disturbance index.
 
 ## How Camera Effort And Events Are Assigned To Months
 
-All final models use camera-month rows. If a camera deployment spans more than
+All final models use deployment-month rows. A camera with multiple deployments in one month can contribute multiple rows. If a camera deployment spans more than
 one month, the active camera-days are divided among the months in which the
 camera was active. Wolf events are then counted in the month indicated by their
 `eventStart` timestamp.
@@ -154,5 +148,5 @@ count for a month must be paired with the camera effort from that same month.
 (The two single-month March 2024 surfaces fit no month effect, but the same
 per-month effort accounting is used to isolate the March exposure and events.)
 
-This keeps the count data and the exposure data aligned before fitting month
-effects.
+The forest loader computes effort from elapsed deployment dates. Interpreting
+this as active effort assumes the camera operated throughout the recorded interval.

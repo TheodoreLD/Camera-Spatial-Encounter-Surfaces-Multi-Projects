@@ -2,16 +2,11 @@
 ###############################################################################
 # Runner: Road-camera March 2024 wolf -- single-month, spatial-only surface
 # -----------------------------------------------------------------------------
-# A single calendar month (March 2024) modelled with the shared library, with
-# NO month fixed effect (use_month_effect = FALSE): intercept + INLA-SPDE
-# spatial field only, camera-days as exposure. Unlike the multi-month surveys
-# there is nothing to annualize, so the map is a single-period expected
-# encounter-frequency surface (scale factor 1.000).
-#
-# Likelihood: Poisson. Unlike the multi-month wolf surveys, the candidate model
-# comparison prefers Poisson here (WAIC ~5.6 below NB, ~7.8 below ZINB); the
-# March counts show no overdispersion once the spatial field is included, so the
-# simpler Poisson model is selected.
+# March wolf events are modelled with a Poisson likelihood, camera-days as
+# exposure, an intercept and an INLA-SPDE spatial field. Joint posterior draws
+# give the mean, SD, CV and credible limits of the expected rate for March.
+# Matched geographic folds compare performance with an intercept-only model.
+# The hotspot tables test persistence across priors and meshes.
 #
 # Input data: deployments_march2024.csv and observations_march2024.csv -- the
 # March 2024 slice of the full multi-year camera-trap dataset (deployments

@@ -1,0 +1,12 @@
+Common grid: 15554 cells, 7 distinct model specifications. Repeated settings count once.
+Region centroids are grid-cell-centre averages in EPSG:32634, in metres; each cell covers 0.003600 square km.
+For each fit the upper 10.0% of grid-cell posterior mean rates are candidates (ties at the cutoff included).
+Baseline is a separately fitted full-survey intercept and observed-month model with the reference likelihood, reference priors and survey effort weights.
+Nonspatial rate per 100 camera-days: mean 1.0909, median 1.0671, 95% credible interval 0.7586 to 1.5230.
+Probability is a descriptive product-of-posteriors comparison using independent draws from two models fitted to the same observations. Predictive skill is evaluated separately in held-out spatial blocks.
+Strong cells meet the rank criterion and the one-sided 95% Wilson Monte Carlo lower bound on P(spatial rate > nonspatial rate) is at least 0.900.
+Draws per model: 1500; approximate independent-draw MC standard error at the probability cutoff: 0.0077. The bounds are pointwise.
+Common core cells are strong in every distinct one-at-a-time prior or mesh variant and the reference. The stress tests do not form a full factorial design.
+Reference and common-core regions use four-neighbour connectivity. The region table reports the fraction of each reference region retained in the common core.
+Reference candidates: 1556 cells; common core: 0 cells (0.000 square km) in 0 regions.
+Jaccard is the area of intersection divided by the area of union. A missing strong-set Jaccard means both sets are empty.

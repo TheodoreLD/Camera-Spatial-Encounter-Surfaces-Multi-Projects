@@ -2,11 +2,11 @@
 ###############################################################################
 # Runner: Road-camera March 2024 human-activity -- single-month, spatial-only
 # -----------------------------------------------------------------------------
-# The human-activity companion to run_road_march2024_wolf.R: a single calendar
-# month (March 2024) modelled with NO month fixed effect (use_month_effect =
-# FALSE), intercept + INLA-SPDE spatial field only. The modelled detections are
-# a human-activity index (Homo sapiens + bikes + cars + motorcycle). It is a
-# single-period surface (nothing to annualize; scale factor 1.000).
+# The March human-activity index combines people, bicycles, cars and motorcycles.
+# This single-month Poisson model uses an intercept and INLA-SPDE spatial field.
+# Joint draws give the mean, SD, CV and credible limits of the March rate. The
+# workflow compares spatial and nonspatial predictions on matched folds and
+# tests hotspot stability across priors and meshes.
 #
 # Input data: deployments_march2024.csv (shared with the wolf March runner) and
 # observations_humanmarch2024.csv -- the March 2024 human/vehicle events from the
@@ -20,9 +20,7 @@ SURVEY_ID         <- "human_march_2024"
 SURVEY_LABEL      <- "Road-camera March 2024 human-activity survey (spatial-only)"
 SURVEY_PREFIX     <- "human_march_2024"
 TARGET_LABEL      <- "human activity"
-# Poisson: like the wolf March surface, the single-month model comparison prefers
-# Poisson (WAIC ~20 below NB/ZINB) -- no overdispersion once the spatial field is
-# included (the multi-month human surveys, pooling months, needed NB).
+# The survey model-comparison table reports the candidate likelihood scores.
 FINAL_FAMILY      <- "poisson"
 FINAL_MODEL_NAME  <- "poisson_spatial"
 SURVEY_DATA_SHAPE <- "road_deployments"
@@ -39,7 +37,7 @@ settings <- list(
   mesh_max_edge = c(300, 3000),
   mesh_offset = c(4000, 12000),
   fix_range_m = NULL,
-  prior_range_m = c(2500, 0.5),   # PC prior centred near the human spatial scale (weak)
+  prior_range_m = c(2500, 0.5),   # PC prior: P(range < 2500 m) = 0.5
   prior_sigma = c(2.00, 0.05),    # PC prior: P(SD > 2.00) = 0.05
   use_month_effect = FALSE,        # single month -> intercept + spatial only
   month_reference = "2024-03",

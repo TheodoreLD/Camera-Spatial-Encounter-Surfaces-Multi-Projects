@@ -1,2 +1,2 @@
-survey,prefix,model,family,cameras,model_rows,events,effort_days,month_effect,diagnostics_ok,spatial_cv_run,run_profile
-forest_2024,wolf_forest_2024,nb_spatial_month,nbinomial,53,356,46,4423,TRUE,TRUE,TRUE,final
+survey,prefix,model,family,cameras,model_rows,events,effort_days,month_effect,diagnostics_ok,spatial_cv_run,run_profile,rate_map_method,map_draws,map_seed,matched_cv_seed,matched_cv_draws_per_fold,hotspot_sensitivity_run
+forest_2024,wolf_forest_2024,nb_spatial_month,nbinomial,53,356,46,4423,TRUE,TRUE,TRUE,final,joint_posterior_survey_period,1500,2024,1729,600,TRUE
