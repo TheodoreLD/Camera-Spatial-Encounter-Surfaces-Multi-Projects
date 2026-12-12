@@ -8,29 +8,37 @@ Validation:
   PPC method: joint_posterior
   Pearson dispersion, model rows: 0.658
   Pearson dispersion, camera aggregates: 0.171
+  Model-row PPC total events / zero fraction / max count pass: TRUE / TRUE / TRUE
   Camera-level PPC total events pass: TRUE
   Camera-level PPC zero fraction pass: TRUE
   Camera-level PPC max count pass: TRUE
   Residual Moran's I: -0.002; expected -0.017; two-sided p = 0.451
   Residual Moran pass: TRUE
-  Row PIT KS p: 0.3845
-  Camera PIT KS p: 0.00076
+  Descriptive within-sample PIT means, rows / cameras: 0.491 / 0.473.
+  The observations used for these PITs also informed the fitted field and coefficients.
   Negative-binomial size posterior mean: 1.730
   Passes required checks: TRUE
 
 Matched spatial block cross-validation (spatial / nonspatial):
   Row mean log predictive density: -1.382 / -1.404
-  Row RMSE count: 2.871 / 2.883
-  Row RMSE rate /100: 36.442 / 36.347
+  Row RMSE count: 2.885 / 2.881
+  Row RMSE rate /100: 36.791 / 36.347
   Row 90% predictive coverage: 0.957 / 0.959
-  Camera RMSE count: 14.473 / 14.487
-  Camera RMSE rate /100: 16.102 / 16.144
+  Camera RMSE count: 14.749 / 14.495
+  Camera RMSE rate /100: 16.371 / 16.152
   Camera 90% predictive coverage: 0.933 / 0.733
-  The matched score CSV contains per-fold scores and Monte Carlo diagnostics.
+  Row density estimates with effective draws below 10: 1.000 / 0.000
+  Camera joint density estimates with effective draws below 10: 1.000 / 1.000
+  Count and rate RMSE use posterior medians of latent expected counts over each held-out exposure.
+  Ranking pairs and top-quarter membership are formed within each training fit. The score CSV lists the fold results.
+  Low effective draw counts flag unstable density estimates. Check larger independent draws before interpreting small log-score differences.
+  Across training-selected upper-decile maps, 29 of 60 held-out cameras fell inside a training footprint and 1 fell in its upper decile.
+  Training-hotspot and background counts and effort appear in the training_hotspot_validation CSV.
 
 Temporal residual autocorrelation diagnostics:
   Residuals are assessed after adjustment for calendar month.
-  Within-camera lag-1 residual correlation: r = 0.015, p = 0.762, n pairs = 430, median gap = 13.4 days
+  Descriptive within-camera lag-1 residual correlation: r = 0.015, n pairs = 430, median gap = 13.4 days
+  Lag-1 posterior predictive two-sided tail area: 0.153 (1500 paired draws).
   Date-ordered mean residual ACF, lag 1: -0.179
 
 Priors:
@@ -51,4 +59,4 @@ Prediction:
 Interpretation:
   Relative wolf encounter frequency only.
   Not abundance, density, occupancy, or population size.
-  Spatial surface is month-adjusted and annualized over the sampled 2023 months.
+  Spatial surface is month-adjusted and effort-weighted over the sampled 2023 months.

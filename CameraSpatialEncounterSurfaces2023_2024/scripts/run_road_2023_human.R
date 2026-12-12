@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # Counts people, bicycles, cars and motorcycles from the 2023 road survey.
 # This negative-binomial model uses a 300 m inner mesh edge and a 150 m output
-# grid. Joint draws give the survey-period mean, SD, CV and credible limits.
+# grid. Joint draws give the survey-period median, interval widths and credible limits.
 # Matched spatial folds assess predictive gain over a nonspatial model. Prior
 # and mesh scenarios test the stability of the mapped hotspots.
 #
@@ -26,6 +26,7 @@ OUTPUT_SUBPATH    <- file.path("human", "human_2023_NB_month_split_final_v1")
 WOLF_NAMES <- c("Homo sapiens", "bikes", "cars", "motorcycle")
 
 settings <- list(
+  exclude_camera_setup = TRUE,
   cell_size_m = 150,
   pred_buffer_m = 1500,
   mesh_cutoff_m = 150,

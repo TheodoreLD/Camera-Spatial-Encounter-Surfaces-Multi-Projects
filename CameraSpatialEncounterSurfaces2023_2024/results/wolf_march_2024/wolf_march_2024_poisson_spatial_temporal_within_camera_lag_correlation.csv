@@ -1,0 +1,3 @@
+lag,n_pairs,n_cameras,correlation,mean_days_between,median_days_between,predictive_tail_area,replicate_draw_median,observed_draw_median,usable_draws
+1,56,55,-0.4084162142472587,5.8949028604497355,6.370144675925927,0.784,-0.0032719249399953375,-0.04647089059935793,1500
+2,1,1,NA,12.370347222222222,12.370347222222222,NA,NA,NA,0

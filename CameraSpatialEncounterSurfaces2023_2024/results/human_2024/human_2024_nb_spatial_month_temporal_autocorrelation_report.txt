@@ -4,8 +4,10 @@ Rows used: 344
 Cameras used: 60
 Unique deployment start dates: 28
 
-Diagnostics are based on Pearson residuals from the fitted model.
+Correlations describe fitted Pearson residuals. Shared fitted camera effects and overlapping pairs affect their null distribution.
 Residuals are assessed after adjustment for calendar month.
 
-Within-camera lag-1 residual correlation: r = -0.088, p = 0.1403, n pairs = 284, cameras = 60, median gap = 12.7 days.
-Date-ordered ACF of mean residuals: lag-1 ACF = -0.078.
+Descriptive within-camera lag-1 residual correlation: r = -0.002, n pairs = 284, cameras = 60, median gap = 12.7 days.
+Lag-1 posterior predictive two-sided tail area = 0.028 (1500 usable paired draws).
+Draw-wise Pearson residuals use each draw's expected count and conditional variance for both observed and replicate counts.
+Date-ordered ACF of mean residuals: lag-1 ACF = 0.126.

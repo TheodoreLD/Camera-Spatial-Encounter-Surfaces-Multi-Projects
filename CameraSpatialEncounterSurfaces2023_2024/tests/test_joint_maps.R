@@ -9,7 +9,8 @@ source(file.path(root, "scripts", "joint_rate_maps.R"))
 source(file.path(root, "scripts", "matched_spatial_cv.R"))
 source(file.path(root, "scripts", "hotspot_stability.R"))
 # Load the actual diagnostic helpers without starting the survey analysis.
-needed <- c("camera_residual_diagnostics", "month_term_name", "sample_diagnostic_predictors", "predictor_rows_in_sample", "extract_eta_matrix")
+needed <- c("mesh_settings_variants", "write_month_coefficients", "temporal_month_terms", "month_from_term",
+            "camera_residual_diagnostics", "month_term_name", "sample_diagnostic_predictors", "predictor_rows_in_sample", "extract_eta_matrix")
 for (expr in parse(file.path(root, "scripts", "wolf_encounter_surface_lib.R"))) {
   if (is.call(expr) && identical(expr[[1L]], as.name("<-")) &&
       is.symbol(expr[[2L]]) && as.character(expr[[2L]]) %in% needed) eval(expr)
@@ -111,11 +112,14 @@ null_rate <- c(4, 8, 15, 17, 24)
 mapped <- joint_rate_map_summary(fit, mesh, grid, d, list(use_month_effect = TRUE, month_reference = "2023-08"),
                                  "zeroinflatednbinomial1", nsim = length(known), samples = known,
                                  nonspatial_draws = null_rate, chunk_cells = 2L, sample_batch = 2L)
-check_equal(mapped$mean, rowMeans(rate))
-check_equal(mapped$sd, apply(rate, 1L, sd))
-check_equal(mapped$cv, apply(rate, 1L, sd) / rowMeans(rate))
-check_equal(mapped$q025, apply(rate, 1L, quantile, probs = 0.025))
-check_equal(mapped$q975, apply(rate, 1L, quantile, probs = 0.975))
+check_equal(mapped$median, apply(rate, 1L, quantile, probs = 0.5, type = 1))
+check_equal(mapped$q025, apply(rate, 1L, quantile, probs = 0.025, type = 1))
+check_equal(mapped$q975, apply(rate, 1L, quantile, probs = 0.975, type = 1))
+check_equal(mapped$interval_width, mapped$q975 - mapped$q025)
+check_equal(mapped$relative_interval_width, mapped$interval_width / mapped$median)
+stopifnot(!any(c("mean", "sd", "cv") %in% names(mapped)))
+screen <- hotspot_screen(mapped, length(known), 0.1, 0.9)
+check_equal(screen$top, mapped$median >= quantile(mapped$median, 0.9))
 check_equal(mapped$prob_above_baseline, rowMeans(u > 0))
 check_equal(mapped$prob_above_nonspatial, rowMeans(sweep(rate, 2L, null_rate, ">")))
 cat("Passed joint survey-rate, credible-interval and INLA predictor-projection checks.\n")
@@ -127,3 +131,53 @@ visit <- data.frame(plotID = c("b", "a", "a"), latitude = 1, longitude = 1,
 mu <- rbind(c(2, 2, 2), c(1, 2, 3), c(1, 2, 3))
 totals <- camera_residual_diagnostics(visit, list(fitted = mu, fit_var = mu))
 check_equal(totals$fit_var, c(4 + var(c(2, 4, 6)), 2))
+
+# Ranking compares cameras scored by the same fit. A fold intercept cannot
+# rank its cameras, even when pooled ranks from different intercepts look strong.
+cameras <- data.frame(fold = rep(1:2, each = 3), rate_obs = 1:6,
+                      rate_pred = rep(c(7, 1), each = 3))
+r <- cv_rank_scores(cameras)
+stopifnot(is.na(r[["spearman_rate"]]))
+check_equal(r[["within_fold_concordance"]], 0.5)
+cameras$rate_pred <- c(7:9, 1:3)
+check_equal(cv_rank_scores(cameras)[["spearman_rate"]], 1)
+check_equal(cv_rank_scores(cameras)[["within_fold_concordance"]], 1)
+
+# Missing training months keep their model coefficient and carry zero map weight.
+fold_design <- joint_rate_design(data.frame(month = "2024-07", total_effort_days = 4),
+  list(use_month_effect = TRUE, month_reference = "2024-08", design_months = c("2024-07", "2024-08")))
+check_equal(fold_design$weights, c(1, 0))
+
+# Cameras outside a training-derived footprint contribute to the held-out
+# denominator and to neither hotspot group. A group with zero effort has no rate.
+held <- data.frame(plotID = letters[1:4], fold = c(1, 1, 2, 2), y = c(4, 5, 6, 8),
+                   effort_days = 10, training_hotspot = c(TRUE, NA, FALSE, NA))
+base <- transform(held, Ey = c(1, 2, 3, 4))
+verification <- cv_hotspot_validation(held, base[4:1, ])
+pooled <- verification[verification$fold == "pooled", ]
+stopifnot(pooled$n_heldout_cameras == 4L, pooled$n_in_training_domain == 2L,
+          pooled$hotspot_events == 4, pooled$background_events == 6,
+          pooled$hotspot_nonspatial_predicted == 1, pooled$background_nonspatial_predicted == 3,
+          is.na(verification$hotspot_rate_per100[verification$fold == "2"]))
+cat("Passed within-fold ranking, training-month and training-hotspot validation checks.\n")
+
+# The forest mesh uses a 75 m cutoff. Both cutoff and edge lengths must get
+# smaller under refinement while both mesh domains keep the same outer offsets.
+forest_mesh <- list(mesh_cutoff_m = 75, mesh_max_edge = c(150, 900),
+                    mesh_offset = c(1000, 5000))
+variants <- mesh_settings_variants(forest_mesh)
+stopifnot(variants$finer$mesh_cutoff_m < forest_mesh$mesh_cutoff_m,
+          all(variants$finer$mesh_max_edge < forest_mesh$mesh_max_edge),
+          all(variants$coarser$mesh_max_edge > forest_mesh$mesh_max_edge),
+          identical(variants$finer$mesh_offset, variants$coarser$mesh_offset))
+
+# A standard-normal log-rate ratio has arithmetic mean rate ratio exp(1/2).
+log_rr <- seq(-8, 8, length.out = 1501)
+normal_fit <- list(summary.fixed = matrix(c(0, qnorm(0.025), qnorm(0.975)), 1L,
+                     dimnames = list("month_2023_07", c("mean", "0.025quant", "0.975quant"))),
+                   marginals.fixed = list(month_2023_07 = cbind(log_rr, dnorm(log_rr))))
+SURVEY_PREFIX <- "test"
+path_out <- function(name) file.path(tempdir(), name)
+rr <- write_month_coefficients(normal_fit, d, list(month_reference = "2023-08", month_prediction = "2023-08"))
+stopifnot(abs(rr$mean_rate_ratio - exp(0.5)) < 0.001)
+cat("Passed mesh refinement and arithmetic month rate-ratio checks.\n")

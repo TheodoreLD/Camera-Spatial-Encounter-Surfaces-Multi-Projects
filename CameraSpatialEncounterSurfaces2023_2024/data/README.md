@@ -83,10 +83,20 @@ observations_march2024.csv          # wolf events
 observations_humanmarch2024.csv     # human/vehicle events (Homo sapiens, cars, bikes, motorcycle)
 ```
 
-These are the March 2024 slice of the full multi-year camera-trap dataset:
-deployments clipped to the March 2024 window, the distinct wolf events, and the
-distinct human/vehicle events with an `eventStart` in March 2024. They share the
-same road-camera deployment file and use the observation schema below.
+Use the spring Camtrap DP session to rebuild the three March files. The source
+directory contains the original `deployments.csv` and `observations.csv`
+resources, either plain or gzip-compressed. Run this command with the paths
+to the source and private output directories.
+
+```sh
+Rscript scripts/prepare_march_2024.R path/to/spring_session path/to/private_inputs
+```
+
+The script converts the source timestamps to UTC before clipping deployments
+to March 1 at 00:00 through April 1 at 00:00 (exclusive). It selects complete
+events by their first target timestamp and preserves the setup annotations.
+For a mixed human event its first ambient target timestamp defines its month.
+The older four-column human extract lacks those annotations.
 
 ## Required Fields
 
@@ -125,16 +135,23 @@ scientificName
 eventStart
 ```
 
+All three human-activity runners also require the original `cameraSetupType`
+column. Camtrap DP uses it to mark setup and calibration observations.
+[Camtrap DP observation schema](https://camtrap-dp.tdwg.org/data/#observations.cameraSetupType)
+
 ## Event Definition
 
 The scripts count distinct wolf `eventID` values where `scientificName` is
 `Canis_lupus` or `Canis lupus`. The analysis assumes each event ID represents an
 independent wolf event according to the camera-trap processing workflow.
 
-The human-activity companion runners (`run_road_2023_human.R`,
-`run_road_2024_human.R`) instead count events labelled `Homo sapiens`, `cars`,
-`bikes`, or `motorcycle` from the same road-camera observation files, as a
-relative human-disturbance index.
+The three human-activity runners count ambient people and vehicle events
+labelled `Homo sapiens`, `cars`, `bikes` or `motorcycle`. A target observation
+with a populated `cameraSetupType` is excluded. Each deployment/event ID
+with a remaining target observation counts once at its earliest retained
+timestamp. An event containing both setup and ambient target observations
+therefore contributes one ambient event. The input audit reports the number
+of exclusively setup-tagged target events excluded.
 
 ## How Camera Effort And Events Are Assigned To Months
 
@@ -148,5 +165,21 @@ count for a month must be paired with the camera effort from that same month.
 (The two single-month March 2024 surfaces fit no month effect, but the same
 per-month effort accounting is used to isolate the March exposure and events.)
 
-The forest loader computes effort from elapsed deployment dates. Interpreting
-this as active effort assumes the camera operated throughout the recorded interval.
+The forest flat file gives calendar dates for deployment and retrieval.
+Each interval begins at 00:00 UTC on `startDate` and ends at 00:00 UTC on
+`endDate` (exclusive). Both effort and event assignment use these boundaries.
+This convention assumes continuous operation throughout the elapsed dates.
+The source has 46 distinct wolf events. One event on the morning of retrieval
+falls outside the recorded exposure under this convention. The 45 retained
+events have 4,423 deployment-days of exposure. Seven sites have overlapping
+deployment records totalling 132 days of overlap. Five pairs have identical
+deployment dates. In three pairs some records match across IDs on species,
+timestamp to the second and count. This suggests duplicate records for some
+intervals. Each distinct deployment contributes its recorded exposure. The
+device-level deployment log is needed to distinguish duplicated records
+from simultaneous cameras. The forest input audit reports the overlapping
+site count and excess deployment-days over the union of each site's dates.
+
+Each runner writes an aggregate `_input_audit.csv` with source target events,
+exclusively setup-tagged events excluded, events outside the modeled exposure,
+and events retained.

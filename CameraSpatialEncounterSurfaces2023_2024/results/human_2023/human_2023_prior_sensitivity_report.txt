@@ -2,46 +2,46 @@ Prior sensitivity:
   Purpose: check whether the selected spatial model changes under reasonable prior choices.
   This observed-data sensitivity is not the final map; it screens spatial/likelihood hyperparameters and information criteria.
                        model    family spatial
-   prior_wider_spatial_range nbinomial    TRUE
- prior_extra_wide_spatial_sd nbinomial    TRUE
-         prior_final_current nbinomial    TRUE
  prior_shorter_spatial_range nbinomial    TRUE
-  prior_wider_spatial_sd_1p5 nbinomial    TRUE
+      prior_wider_spatial_sd nbinomial    TRUE
+         prior_final_current nbinomial    TRUE
+   prior_wider_spatial_range nbinomial    TRUE
+    prior_tighter_spatial_sd nbinomial    TRUE
  prior_tighter_original_like nbinomial    TRUE
-                                                                            note
-                                                wider spatial-range prior median
-               extra-wide spatial SD prior, checks robustness beyond final prior
- final selected NB priors: spatial SD prior, current range, broad log-size prior
-                                              shorter spatial-range prior median
-                                           wider spatial SD prior for comparison
-                     tighter original-like spatial SD and broad intercept priors
-      dic    p_dic     waic   p_waic marginal_loglik cpo_failure_rate
- 2679.107 62.44839 2683.254 58.77790       -1442.168                0
- 2679.334 62.63796 2683.443 58.89963       -1440.323                0
- 2679.346 62.63522 2683.468 58.90913       -1440.437                0
- 2679.348 62.63645 2683.469 58.90934       -1440.437                0
- 2679.374 62.60464 2683.496 58.88325       -1440.740                0
- 2679.449 62.58026 2683.587 58.87899       -1443.292                0
- zi_prob_mean nb_size_mean spatial_range_mean_m spatial_sd_mean mesh_vertices
-           NA     12.62989             2515.466        1.232965         33506
-           NA     12.64480             1292.271        1.163392         33506
-           NA     12.64259             1348.758        1.160079         33506
-           NA     12.64258             1348.923        1.160251         33506
-           NA     12.64233             1354.820        1.153325         33506
-           NA     12.63542             1420.226        1.136117         33506
+                                                                note      dic
+                                 half the configured range threshold 2535.672
+                           twice the configured spatial SD threshold 2535.639
+                                            configured survey priors 2535.755
+                                twice the configured range threshold 2535.726
+                            half the configured spatial SD threshold 2535.969
+ historical combined spatial SD, intercept and zero-inflation priors 2536.025
+    p_dic     waic   p_waic marginal_loglik cpo_failure_rate zi_prob_mean
+ 62.64679 2546.880 64.68291       -1369.457                0           NA
+ 62.72541 2546.953 64.83040       -1369.400                0           NA
+ 62.66545 2547.008 64.73308       -1369.807                0           NA
+ 62.62180 2547.017 64.72796       -1370.483                0           NA
+ 62.61851 2547.102 64.60173       -1371.289                0           NA
+ 62.59316 2547.120 64.55077       -1373.207                0           NA
+ nb_size_mean spatial_range_mean_m spatial_sd_mean mesh_vertices
+     8.934649             1602.526        1.420944         33506
+     8.937254             1440.732        1.475604         33506
+     8.938258             1489.142        1.458175         33506
+     8.937265             1809.628        1.497265         33506
+     8.933582             1517.501        1.424356         33506
+     8.933009             1513.534        1.413171         33506
          prior_variant intercept_prior_mean intercept_prior_sd
-   wider_spatial_range            0.4614081                2.5
- extra_wide_spatial_sd            0.4614081                2.5
-         final_current            0.4614081                2.5
- shorter_spatial_range            0.4614081                2.5
-  wider_spatial_sd_1p5            0.4614081                2.5
+ shorter_spatial_range            0.3932254                2.5
+      wider_spatial_sd            0.3932254                2.5
+         final_current            0.3932254                2.5
+   wider_spatial_range            0.3932254                2.5
+    tighter_spatial_sd            0.3932254                2.5
  tighter_original_like            0.0000000               10.0
  spatial_sd_prior_sigma0 spatial_sd_prior_prob_above spatial_range_prior_range0
-                    2.00                        0.05                      10000
-                    2.50                        0.05                       2500
+                    2.00                        0.05                       1250
+                    4.00                        0.05                       2500
                     2.00                        0.05                       2500
-                    2.00                        0.05                       2500
-                    1.50                        0.05                       2500
+                    2.00                        0.05                       5000
+                    1.00                        0.05                       2500
                     0.85                        0.05                       2500
  spatial_range_prior_prob_below zi_prior_center zi_prior_logit_sd
                             0.5       0.0500000          1.500000
@@ -50,10 +50,10 @@ Prior sensitivity:
                             0.5       0.0500000          1.500000
                             0.5       0.0500000          1.500000
                             0.5       0.2689414          2.236068
- nb_logsize_prior_mean nb_logsize_prior_sd delta_waic delta_dic
-             0.6931472                   2  0.0000000 0.0000000
-             0.6931472                   2  0.1881086 0.2268056
-             0.6931472                   2  0.2134068 0.2388089
-             0.6931472                   2  0.2143135 0.2407065
-             0.6931472                   2  0.2413038 0.2669704
-             0.6931472                   2  0.3329437 0.3418937
+ nb_logsize_prior_mean nb_logsize_prior_sd delta_waic  delta_dic
+             0.6931472                   2 0.00000000 0.03256560
+             0.6931472                   2 0.07228682 0.00000000
+             0.6931472                   2 0.12809391 0.11573458
+             0.6931472                   2 0.13628865 0.08710512
+             0.6931472                   2 0.22203395 0.32968989
+             0.6931472                   2 0.23966467 0.38570638

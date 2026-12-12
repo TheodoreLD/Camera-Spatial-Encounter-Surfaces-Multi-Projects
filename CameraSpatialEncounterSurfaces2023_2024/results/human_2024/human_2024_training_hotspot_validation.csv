@@ -1,0 +1,7 @@
+fold,n_heldout_cameras,n_in_training_domain,n_in_training_hotspot,n_in_training_background,hotspot_events,hotspot_effort_days,background_events,background_effort_days,hotspot_nonspatial_predicted,background_nonspatial_predicted,hotspot_rate_per100,background_rate_per100
+1,14,0,0,0,0,0,0,0,0,0,NA,NA
+2,16,16,0,16,0,0,2010,939.5786574074074,0,1378.0896717019134,NA,213.92567659489214
+3,12,7,0,7,0,0,632,408.8286111111111,0,654.7500715011621,NA,154.5880065199829
+4,8,0,0,0,0,0,0,0,0,0,NA,NA
+5,10,6,0,6,0,0,182,342.99625000000003,0,625.9273126557754,NA,53.06180461156645
+pooled,60,29,0,29,0,0,2824,1691.4035185185185,0,2658.7670558588507,NA,166.96193244729147

@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # The negative-binomial model uses camera effort, calendar month and a spatial
 # field. Each joint posterior draw yields an effort-weighted survey-period rate.
-# The workflow maps the mean, SD, CV and 95% credible limits, compares spatial
+# The workflow maps the median, interval widths and 95% credible limits, compares spatial
 # and nonspatial predictions on matched folds and tests hotspot stability.
 #
 # Usage:

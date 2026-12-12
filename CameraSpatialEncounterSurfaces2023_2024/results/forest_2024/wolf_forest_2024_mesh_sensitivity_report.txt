@@ -2,18 +2,18 @@ Mesh sensitivity:
   Purpose: check whether spatial hyperparameters and information criteria are stable under finer/coarser SPDE meshes.
   This is a diagnostic, not an automatic model-selection rule.
               model    family spatial    note      dic    p_dic     waic
- final_current_mesh nbinomial    TRUE current 272.3762 20.34761 270.2143
-   final_finer_mesh nbinomial    TRUE   finer 271.8645 20.43036 269.6536
- final_coarser_mesh nbinomial    TRUE coarser 271.7146 20.48422 269.4897
+ final_current_mesh nbinomial    TRUE current 271.1964 17.50317 269.6019
+   final_finer_mesh nbinomial    TRUE   finer 271.3569 17.23658 269.8523
+ final_coarser_mesh nbinomial    TRUE coarser 270.9599 17.73970 269.3486
    p_waic marginal_loglik cpo_failure_rate zi_prob_mean nb_size_mean
- 16.45784       -142.9339                0           NA     1.836143
- 16.47886       -142.8215                0           NA     1.918657
- 16.49991       -142.7564                0           NA     1.943934
+ 14.63495       -141.5448                0           NA     1.096198
+ 14.48837       -141.5666                0           NA     1.064955
+ 14.80553       -141.4671                0           NA     1.125333
  spatial_range_mean_m spatial_sd_mean mesh_vertices mesh_cutoff_m
-             584.1093       0.8162328          6770         75.00
-             591.4353       0.8130841          4053        100.00
-             594.6739       0.8126420          3837        108.75
+             635.1460       0.7371422          6770         75.00
+             637.0485       0.7383565         13762         52.50
+             634.4970       0.7346013          3377        108.75
  mesh_max_edge_inner_m mesh_max_edge_outer_m delta_waic
-                 150.0                   900  0.7245790
-                 105.0                   630  0.1638487
+                 150.0                   900  0.2533430
+                 105.0                   630  0.5036742
                  217.5                  1305  0.0000000

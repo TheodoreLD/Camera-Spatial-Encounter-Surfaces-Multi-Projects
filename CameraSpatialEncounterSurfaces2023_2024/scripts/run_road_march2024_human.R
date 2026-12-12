@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # The March human-activity index combines people, bicycles, cars and motorcycles.
 # This single-month Poisson model uses an intercept and INLA-SPDE spatial field.
-# Joint draws give the mean, SD, CV and credible limits of the March rate. The
+# Joint draws give the median, interval widths and credible limits of the March rate. The
 # workflow compares spatial and nonspatial predictions on matched folds and
 # tests hotspot stability across priors and meshes.
 #
@@ -31,6 +31,7 @@ OUTPUT_SUBPATH    <- "human_march_2024"
 WOLF_NAMES <- c("Homo sapiens", "bikes", "cars", "motorcycle")
 
 settings <- list(
+  exclude_camera_setup = TRUE,
   cell_size_m = 150,
   pred_buffer_m = 1500,
   mesh_cutoff_m = 150,

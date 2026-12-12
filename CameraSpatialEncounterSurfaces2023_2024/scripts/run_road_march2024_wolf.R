@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # March wolf events are modelled with a Poisson likelihood, camera-days as
 # exposure, an intercept and an INLA-SPDE spatial field. Joint posterior draws
-# give the mean, SD, CV and credible limits of the expected rate for March.
+# give the median, interval widths and credible limits of the expected rate for March.
 # Matched geographic folds compare performance with an intercept-only model.
 # The hotspot tables test persistence across priors and meshes.
 #

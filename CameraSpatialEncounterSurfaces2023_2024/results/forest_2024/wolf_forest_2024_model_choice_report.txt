@@ -1,15 +1,16 @@
 Final model-choice report:
 
 Configured final model: nb_spatial_month, family = nbinomial.
+All candidates use calendar-month effects and the spatial field.
 The configured final model is used for mapping, diagnostics, mesh sensitivity, and spatial CV.
 Use model comparison together with posterior predictive checks, spatial CV, residual diagnostics, prior sensitivity, and parsimony.
 
-Best WAIC model in the comparison table: nb_spatial_month, WAIC = 270.22.
-Configured NB spatial-month WAIC = 270.22, DIC = 272.38.
-NB estimated negative-binomial size mean in comparison fit: 1.837.
-ZINB spatial-month WAIC = 270.51; delta(ZINB - NB) = 0.29.
-ZINB estimated zero-inflation probability mean in comparison fit: 0.093.
-ZINB estimated negative-binomial size mean in comparison fit: 2.096.
-Poisson spatial-month WAIC = 274.02; delta(Poisson - NB) = 3.81.
-Poisson spatial-month CPO failure rate = 0.994.
-NB spatial-month is the best WAIC model in the comparison set; retain it unless PPC/CV diagnostics fail.
+Lowest WAIC among candidate likelihoods: NB (269.60).
+Configured NB spatial WAIC = 269.60, DIC = 271.20.
+NB estimated negative-binomial size mean in comparison fit: 1.096.
+ZINB spatial WAIC = 269.75; delta(ZINB - NB) = 0.15.
+ZINB estimated zero-inflation probability mean in comparison fit: 0.096.
+ZINB estimated negative-binomial size mean in comparison fit: 1.234.
+Poisson spatial WAIC = 275.22; delta(Poisson - NB) = 5.61.
+Poisson spatial CPO failure rate = 0.997.
+NB has the lowest WAIC among the fitted candidates. The validation report gives its predictive checks and held-out performance.

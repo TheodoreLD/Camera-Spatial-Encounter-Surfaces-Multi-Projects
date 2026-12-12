@@ -1,7 +1,7 @@
 Science-check summary, ordered workflow:
 
 1. Model comparison:
-  Best WAIC model among comparison set: nb_spatial_month (WAIC 2037.41).
+  Best WAIC model among comparison set: nb_spatial_month (WAIC 1910.41).
   Use this together with PPC and spatial block CV; do not select solely by WAIC/DIC.
 
 2. Prior-influence screen:
@@ -9,11 +9,11 @@ Science-check summary, ordered workflow:
   Use this screen to decide which priors need explicit sensitivity reruns.
 
 3. Prior sensitivity:
-  Prior-sensitivity WAIC range across variants: 2037.38 to 2037.65.
+  Prior-sensitivity WAIC range across variants: 1910.26 to 1910.92.
   The hotspot scenarios and region tables quantify the spatial stability across priors.
 
 4. Mesh sensitivity:
-  Mesh-sensitivity WAIC range across variants: 2037.31 to 2037.48.
+  Mesh-sensitivity WAIC range across variants: 1910.15 to 1910.41.
   The hotspot stability raster identifies the cells retained across all assessed meshes and priors.
 
 5. Full-map prediction domain:

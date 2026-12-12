@@ -1,0 +1,6 @@
+check,value
+observed_total,586
+posterior_expected_count_total,614.4754791435219
+posterior_conditional_count_total,614.4754791435219
+inla_conditional_count_total,612.3353321078082
+cor_posterior_vs_inla_conditional_counts,0.9999707551511124

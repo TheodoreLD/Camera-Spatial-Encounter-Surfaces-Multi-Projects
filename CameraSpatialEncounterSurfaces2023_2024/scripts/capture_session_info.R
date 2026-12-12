@@ -40,20 +40,23 @@ lines <- c(
   ""
 )
 
+analysis_packages <- c("INLA", "fmesher", "Matrix", "matrixStats", "sf", "terra",
+                       "readr", "dplyr", "tidyr", "ggplot2", "viridis", "scales")
+versions <- vapply(analysis_packages, function(pkg) {
+  if (!nzchar(system.file(package = pkg))) return("not installed")
+  as.character(utils::packageVersion(pkg))
+}, character(1))
+lines <- c(lines, "Analysis package versions:", paste(analysis_packages, versions), "")
+
 if (requireNamespace("INLA", quietly = TRUE)) {
-  inla_version <- tryCatch(as.character(utils::packageVersion("INLA")),
-                            error = function(e) NA_character_)
-  inla_build <- tryCatch(INLA::inla.version(), error = function(e) NA_character_)
-  lines <- c(lines,
-             paste("INLA package version:", inla_version),
-             "INLA build info:",
-             paste(utils::capture.output(print(inla_build)), collapse = "\n"),
-             "")
+  # inla.version() prints its version and date and returns NULL.
+  inla_build <- utils::capture.output(INLA::inla.version())
+  lines <- c(lines, "INLA build info:", inla_build, "")
 } else {
   lines <- c(lines, "INLA is not installed in this R environment.", "")
 }
 
 lines <- c(lines, "sessionInfo():", utils::capture.output(print(sessionInfo())))
 
-writeLines(lines, out_file)
+writeLines(trimws(lines, which = "right"), out_file)
 cat(sprintf("Session info written to %s\n", out_file))

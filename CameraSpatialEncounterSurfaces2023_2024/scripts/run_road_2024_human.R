@@ -3,7 +3,7 @@
 # Runner: Road-camera 2024 -- HUMAN-ACTIVITY encounter surface
 # -----------------------------------------------------------------------------
 # Counts people, bicycles, cars and motorcycles from the 2024 road survey.
-# Joint posterior draws give the mean, SD, CV and credible limits for expected
+# Joint posterior draws give the median, interval widths and credible limits for expected
 # encounters per 100 camera-days. Read the residual spatial autocorrelation
 # diagnostic alongside the matched spatial/nonspatial fold comparison and the
 # prior and mesh hotspot sensitivity results.
@@ -26,6 +26,7 @@ OUTPUT_SUBPATH    <- file.path("human", "human_2024_NB_month_split_final_v1")
 WOLF_NAMES <- c("Homo sapiens", "bikes", "cars", "motorcycle")
 
 settings <- list(
+  exclude_camera_setup = TRUE,
   cell_size_m = 150,
   pred_buffer_m = 1500,
   mesh_cutoff_m = 150,

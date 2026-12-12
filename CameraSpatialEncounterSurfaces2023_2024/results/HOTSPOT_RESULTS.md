@@ -1,30 +1,31 @@
 # Hotspot stability and held-out camera predictions
 
-Common-core regions were found in 6 of seven surveys. The spatial model had lower held-out camera rate RMSE in 2 surveys and higher average held-out row log predictive density in 6. Both comparisons favored the spatial model in 2.
+Common-core regions were found in 6 of seven surveys. The spatial model had lower held-out camera rate RMSE in 0 surveys and higher average held-out row log predictive density in 5. Both comparisons favored the spatial model in 0.
 
 ## Fitted-model diagnostic checks
 
-The fitted model failed its required checks in 1 of 7 surveys.
+The fitted model failed its required checks in 2 of 7 surveys.
 
-- **Road human activity 2024**. Stated limitation: residual spatial autocorrelation (Moran's I = 0.033, p = 0.010) [Validation report](human_2024/human_2024_validation_report.txt)
+- **Road human activity 2023**. Stated limitation: model-row PPC zero_fraction [Validation report](human_2023/human_2023_validation_report.txt)
+- **Road human activity 2024**. Stated limitation: model-row PPC zero_fraction; residual spatial autocorrelation (Moran's I = 0.045, p = 0.008) [Validation report](human_2024/human_2024_validation_report.txt)
 
 ## Uncertainty in the expected encounter rate
 
-Each valid cell in the survey footprint contributes equally. The cell CV is posterior SD divided by posterior mean for the latent rate in events per 100 camera-days. A CV above 1 means the SD exceeds the estimated mean.
+Each valid cell contributes equally. Absolute width is the difference between the pointwise 97.5th and 2.5th percentiles of the expected rate per 100 camera-days. Relative width divides that difference by the cell median.
 
-| Survey | Median cell CV | Valid cells with SD above mean |
+| Survey | Median relative interval width | Median absolute interval width (events/100 camera-days) |
 |---|---:|---:|
-| Road wolf 2023 | 1.526 | 91.9% |
-| Forest wolf 2024 | 1.136 | 79.7% |
-| Road wolf 2024 | 1.004 | 50.7% |
-| Road human activity 2023 | 1.678 | 97.2% |
-| Road human activity 2024 | 1.384 | 96.5% |
-| Road wolf, March 2024 | 0.954 | 41.9% |
-| Road human activity, March 2024 | 1.656 | 94.7% |
+| Road wolf 2023 | 8.143 | 49.83 |
+| Forest wolf 2024 | 3.905 | 3.32 |
+| Road wolf 2024 | 4.775 | 43.34 |
+| Road human activity 2023 | 16.564 | 1009.08 |
+| Road human activity 2024 | 15.774 | 1124.36 |
+| Road wolf, March 2024 | 4.420 | 59.23 |
+| Road human activity, March 2024 | 11.049 | 931.10 |
 
 ## Regions that persist across model settings
 
-A core cell stays in the upper decile of expected encounter rates and clears the 0.90 probability threshold against the nonspatial baseline in every distinct prior or mesh fit. The threshold uses a one-sided 95% Wilson lower bound for Monte Carlo sampling error. Cells sharing an edge form a region. Retained area is the percentage of the reference fit's upper-decile area in the common core.
+A core cell stays in the upper decile of posterior median encounter rates and clears the 0.90 probability threshold against the nonspatial baseline in every distinct prior or mesh fit. The threshold uses a one-sided 95% Wilson lower bound for Monte Carlo sampling error. Cells sharing an edge form a region. Retained area is the percentage of the reference fit's upper-decile area in the common core.
 
 ![Seven north-up survey maps showing the reference upper decile and persistent common cores](hotspot_overview.png)
 
@@ -32,13 +33,13 @@ Orange and blue together show the reference model's upper decile. Blue cells als
 
 | Survey | Distinct fits | Core regions | Core area (km²) | Reference area retained | Largest core / reference (km²) | Cores with ≥10% of total core area |
 |---|---:|---:|---:|---:|---|---|
-| Road wolf 2023 | 8 | 4 | 1.958 | 2.4% | C1/R1 (0.877) | C1/R1, C2/R4, C4/R8 |
-| Forest wolf 2024 | 7 | 0 | 0.000 | 0.0% | none | none |
-| Road wolf 2024 | 7 | 5 | 8.348 | 10.2% | C2/R2 (4.072) | C2/R2, C4/R4 |
-| Road human activity 2023 | 7 | 7 | 0.450 | 0.5% | C7/R81 (0.112) | C7/R81, C3/R31, C5/R61, C2/R32, C4/R58, C6/R58 |
-| Road human activity 2024 | 7 | 10 | 0.698 | 0.9% | C10/R129 (0.225) | C10/R129, C3/R31, C4/R32, C9/R76 |
-| Road wolf, March 2024 | 8 | 9 | 5.040 | 6.1% | C1/R1 (2.002) | C1/R1, C7/R19, C6/R19 |
-| Road human activity, March 2024 | 7 | 10 | 2.610 | 3.2% | C10/R13 (1.170) | C10/R13, C6/R10, C2/R1 |
+| Road wolf 2023 | 8 | 4 | 1.958 | 2.4% | C1/R1 (0.877) | C1/R1, C2/R2, C4/R4 |
+| Forest wolf 2024 | 8 | 0 | 0.000 | 0.0% | none | none |
+| Road wolf 2024 | 8 | 5 | 8.348 | 10.2% | C2/R2 (3.982) | C2/R2, C4/R4 |
+| Road human activity 2023 | 8 | 6 | 0.225 | 0.3% | C6/R31 (0.068) | C6/R31, C1/R8, C4/R22, C2/R9, C3/R20, C5/R24 |
+| Road human activity 2024 | 8 | 9 | 0.292 | 0.4% | C9/R25 (0.068) | C9/R25, C2/R10, C8/R19 |
+| Road wolf, March 2024 | 8 | 9 | 4.950 | 6.0% | C1/R1 (1.958) | C1/R1, C7/R9, C6/R9 |
+| Road human activity, March 2024 | 8 | 12 | 1.732 | 2.1% | C12/R14 (0.698) | C12/R14, C7/R11, C2/R5 |
 
 C denotes a core component and R its parent reference region. The 10% display cutoff is relative to each survey's total common-core area. All components contribute to the totals and appear in the linked region tables.
 
@@ -48,13 +49,13 @@ Each camera contributes once to the totals across all cores in its survey. A spa
 
 | Survey | Cameras across all cores | Spatial closer | Nonspatial closer | Tied | Core IDs with a spatial win |
 |---|---:|---:|---:|---:|---|
-| Road wolf 2023 | 4 | 1 | 3 | 0 | C3 |
+| Road wolf 2023 | 4 | 0 | 4 | 0 | none |
 | Forest wolf 2024 | 0 | 0 | 0 | 0 | none |
-| Road wolf 2024 | 6 | 4 | 2 | 0 | C1, C3, C4, C5 |
-| Road human activity 2023 | 7 | 1 | 6 | 0 | C2 |
-| Road human activity 2024 | 10 | 1 | 9 | 0 | C6 |
-| Road wolf, March 2024 | 9 | 7 | 2 | 0 | C1, C2, C3, C4, C5, C8, C9 |
-| Road human activity, March 2024 | 10 | 6 | 4 | 0 | C1, C3, C4, C5, C6, C7 |
+| Road wolf 2024 | 6 | 2 | 4 | 0 | C4, C5 |
+| Road human activity 2023 | 6 | 0 | 6 | 0 | none |
+| Road human activity 2024 | 9 | 0 | 9 | 0 | none |
+| Road wolf, March 2024 | 9 | 0 | 9 | 0 | none |
+| Road human activity, March 2024 | 12 | 0 | 12 | 0 | none |
 
 ### Largest core in each survey
 
@@ -65,28 +66,42 @@ A held-out camera fell inside the largest core in 6 of the 6 surveys with a surv
 | Road wolf 2023 | C1/R1 | 1 | 0 | 1 | 0 |
 | Forest wolf 2024 | No core | | | | |
 | Road wolf 2024 | C2/R2 | 2 | 0 | 2 | 0 |
-| Road human activity 2023 | C7/R81 | 1 | 0 | 1 | 0 |
-| Road human activity 2024 | C10/R129 | 1 | 0 | 1 | 0 |
-| Road wolf, March 2024 | C1/R1 | 1 | 1 | 0 | 0 |
-| Road human activity, March 2024 | C10/R13 | 1 | 0 | 1 | 0 |
+| Road human activity 2023 | C6/R31 | 1 | 0 | 1 | 0 |
+| Road human activity 2024 | C9/R25 | 1 | 0 | 1 | 0 |
+| Road wolf, March 2024 | C1/R1 | 1 | 0 | 1 | 0 |
+| Road human activity, March 2024 | C12/R14 | 1 | 0 | 1 | 0 |
 
 The full survey data determined the core boundaries, including observations from these cameras. The counts describe local agreement after selecting the regions. Independent confirmation of a hotspot would require locations or data held out of region selection. Zero cameras means that direct local agreement could not be assessed. Counts for every core appear in the survey region tables.
+
+## Hotspots selected using training cameras
+
+Each fold selects the upper decile of its training-fit median rate over the buffered training-camera footprint. Held-out cameras inside this footprint provide the observed rates below, pooled by active camera-days. A missing rate means zero exposure in that group. The full-data sensitivity core and its camera counts above describe a separate analysis.
+
+| Survey | Held-out cameras in training footprint / all | Cameras in training hotspot | Hotspot events/100 days | Background events/100 days |
+|---|---:|---:|---:|---:|
+| Road wolf 2023 | 29 / 60 | 1 | 6.60 | 11.10 |
+| Forest wolf 2024 | 44 / 53 | 0 | undefined | 1.05 |
+| Road wolf 2024 | 29 / 60 | 0 | undefined | 17.91 |
+| Road human activity 2023 | 29 / 60 | 0 | undefined | 111.95 |
+| Road human activity 2024 | 29 / 60 | 0 | undefined | 166.96 |
+| Road wolf, March 2024 | 29 / 60 | 0 | undefined | 16.64 |
+| Road human activity, March 2024 | 29 / 60 | 0 | undefined | 116.48 |
 
 ## Predictions at held-out cameras
 
 Each difference is spatial minus nonspatial on the same geographic folds. A negative camera rate RMSE difference favors the spatial model (events per 100 camera-days). A positive row log predictive density difference favors the spatial model. Parentheses give the difference signs in fold order. Paired values show spatial / nonspatial.
 
-| Survey | Δ camera rate RMSE (fold signs) | Δ mean row log density (fold signs) | Camera Spearman | Top-quarter precision | Minimum row density effective draws |
+| Survey | Δ camera rate RMSE (fold signs) | Δ mean row log density (fold signs) | Within-fold camera Spearman | Within-fold top-quarter precision | Minimum row density effective draws |
 |---|---:|---:|---:|---:|---:|
-| Road wolf 2023 | -0.042 (+--++) | +0.022 (++-++) | -0.07 / -0.35 | 0.13 / 0.13 | 5.68 / 131.40 |
-| Forest wolf 2024 | -0.003 (-++-+) | +0.006 (+--++) | -0.27 / -0.21 | 0.07 / 0.07 | 20.81 / 25.38 |
-| Road wolf 2024 | +0.022 (--+++) | +0.052 (+++--) | -0.05 / -0.12 | 0.27 / 0.13 | 4.51 / 38.36 |
-| Road human activity 2023 | +6.819 (+-+--) | -0.058 (-+-++) | -0.32 / -0.27 | 0.13 / 0.20 | 1.00 / 109.80 |
-| Road human activity 2024 | +7.916 (+++--) | +0.021 (+---+) | -0.27 / -0.00 | 0.00 / 0.07 | 1.86 / 120.79 |
-| Road wolf, March 2024 | +1.391 (+++++) | +0.359 (++-++) | -0.23 / -0.15 | 0.13 / 0.22 | 7.21 / 125.03 |
-| Road human activity, March 2024 | +5.759 (+--++) | +16.050 (+++++) | -0.25 / -0.36 | 0.20 / 0.08 | 1.29 / 1.28 |
+| Road wolf 2023 | +0.219 (--+++) | +0.022 (++-++) | -0.01 / -0.01 | 0.25 / 0.12 | 5.68 / 131.40 |
+| Forest wolf 2024 | +0.004 (-+-+-) | +0.006 (+--++) | -0.03 / 0.09 | 0.34 / 0.32 | 20.81 / 25.38 |
+| Road wolf 2024 | +0.041 (-+++-) | +0.052 (+++--) | 0.01 / -0.00 | 0.25 / 0.25 | 4.51 / 38.36 |
+| Road human activity 2023 | +13.115 (+++--) | -0.087 (----+) | 0.13 / -0.20 | 0.38 / 0.06 | 1.02 / 104.21 |
+| Road human activity 2024 | +15.238 (+++--) | -0.040 (+-+-+) | -0.14 / 0.00 | 0.25 / 0.25 | 1.94 / 138.98 |
+| Road wolf, March 2024 | +1.308 (-++++) | +0.359 (++-++) | -0.28 / undefined | 0.12 / 0.27 | 7.25 / 125.20 |
+| Road human activity, March 2024 | +10.364 (+++--) | +16.476 (+++++) | -0.06 / undefined | 0.19 / 0.27 | 2.00 / 1.27 |
 
-Rank correlation and top-quarter precision compare predicted and observed rates at held-out cameras over their recorded exposure. Precision is the fraction of predicted top-quarter cameras in the observed top quarter, with fractional weight for ties. A constant predicted rank has undefined correlation. The minimum effective draw count measures concentration of a held-out row's predictive density among posterior draws. A value near one signals that the most extreme row's score depends on very few draws. The pooled log score then warrants a larger-draw tail check.
+Rank correlation and top-quarter precision compare cameras scored by the same training fit. Spearman correlation is averaged over evaluable folds with weights proportional to camera count. Top-quarter precision combines hits across the within-fold top quarters. Precision is the fraction of predicted top-quarter cameras in the observed top quarter, with fractional weight for ties. A constant predicted rank has undefined correlation. The minimum effective draw count measures concentration of a held-out row's predictive density among posterior draws. A value near one signals that the most extreme row's score depends on very few draws. The pooled log score then warrants a larger-draw tail check.
 
 Model sensitivity and predictive skill answer different questions. A core records agreement across the fitted specifications. Held-out scores describe predictions across sampled cameras and cannot establish the true rate at each core cell. The compact CSV also gives absolute areas, the area cutoff in km², chance precision and predictive interval coverage. [Cross-survey CSV](hotspot_results_summary.csv) · [Methods](../README.md)
 

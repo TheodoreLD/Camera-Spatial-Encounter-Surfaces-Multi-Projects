@@ -56,8 +56,8 @@
 #   * Residual temporal-autocorrelation diagnostics.
 #   * Spatial block cross-validation with per-fold mesh rebuild.
 #   * Mesh sensitivity checks.
-#   * Posterior mean / SD / CV encounter-frequency maps (effort-weighted and
-#     annualized for multi-month surveys; single-period for single-month ones).
+#   * Posterior median and pointwise credible intervals (effort-weighted
+#     over the sampled months for multi-month surveys).
 ###############################################################################
 
 
@@ -276,20 +276,7 @@ parse_time <- function(x) {
   if (inherits(x, "POSIXt")) return(x)
   if (inherits(x, "Date")) return(as.POSIXct(x, tz = "UTC"))
 
-  s <- as.character(x)
-  s <- gsub("T", " ", s, fixed = TRUE)
-  s <- sub("([+-][0-9]{2}:?[0-9]{2}|Z)$", "", s)
-
-  out <- as.POSIXct(substr(s, 1, 19),
-                    format = "%Y-%m-%d %H:%M:%S",
-                    tz = "UTC")
-  bad <- is.na(out) & !is.na(s) & nzchar(s)
-  if (any(bad)) {
-    out[bad] <- as.POSIXct(substr(s[bad], 1, 10),
-                           format = "%Y-%m-%d",
-                           tz = "UTC")
-  }
-  out
+  readr::parse_datetime(as.character(x), locale = readr::locale(tz = "UTC"))
 }
 
 # Numerically stable log of the mean of exponentials.
@@ -694,6 +681,9 @@ load_road_survey <- function(settings) {
   required_obs <- c("deploymentID", "eventID", "scientificName", "eventStart")
   stop_missing_columns(dep, required_dep, "[wolf] deployments")
   stop_missing_columns(obs, required_obs, "[wolf] observations")
+  if (isTRUE(settings$exclude_camera_setup)) {
+    stop_missing_columns(obs, "cameraSetupType", "human-activity observations (use the original Camtrap DP setup labels)")
+  }
 
   deployments <- dep %>%
     transmute(
@@ -719,7 +709,14 @@ load_road_survey <- function(settings) {
 
   if (!nrow(deployments)) stop("[wolf] no valid dated deployments.")
 
-  wolf_events <- obs %>%
+  target_obs <- obs %>% filter(scientificName %in% WOLF_NAMES)
+  source_events <- target_obs %>%
+    filter(!is.na(deploymentID), !is.na(eventID)) %>% distinct(deploymentID, eventID)
+  if (isTRUE(settings$exclude_camera_setup)) {
+    target_obs <- target_obs %>%
+      filter(is.na(cameraSetupType) | trimws(as.character(cameraSetupType)) == "")
+  }
+  wolf_events <- target_obs %>%
     transmute(
       deploymentID = na_if(as.character(deploymentID), ""),
       eventID = na_if(as.character(eventID), ""),
@@ -729,6 +726,7 @@ load_road_survey <- function(settings) {
     filter(scientificName %in% WOLF_NAMES,
            !is.na(deploymentID),
            !is.na(eventID)) %>%
+    arrange(event_start) %>%
     distinct(deploymentID, eventID, .keep_all = TRUE)
 
   missing_event_time <- sum(is.na(wolf_events$event_start))
@@ -739,6 +737,14 @@ load_road_survey <- function(settings) {
 
   model_dat <- split_deployments_by_month(deployments)
   model_dat$wolf_events <- count_segment_wolf_events(model_dat, wolf_events)
+  if (anyDuplicated(deployments$deploymentID)) stop("Duplicated road deploymentID.")
+  if (sum(model_dat$wolf_events) != nrow(wolf_events)) {
+    stop("Target event outside its recorded road deployment. Check timestamps and survey window.")
+  }
+  readr::write_csv(data.frame(source_events = nrow(source_events),
+    setup_only_events_excluded = nrow(source_events) - nrow(wolf_events),
+    outside_effort_events_excluded = 0L, modeled_events = sum(model_dat$wolf_events)),
+    path_out(paste0(SURVEY_PREFIX, "_input_audit.csv")))
   model_dat <- model_dat %>%
     mutate(
       total_effort_days = deploymentEffort,
@@ -884,16 +890,34 @@ load_forest_flat_survey <- function(settings) {
       deploymentID = dplyr::na_if(as.character(deploymentID), ""),
       eventID = dplyr::na_if(as.character(eventID), ""),
       scientificName = as.character(scientificName),
-      event_time = parse_time(eventStart),
-      event_month = format(event_time, "%Y-%m", tz = "UTC")
+      event_time = parse_time(eventStart)
     ) %>%
     dplyr::filter(scientificName %in% WOLF_NAMES,
                   !is.na(deploymentID),
-                  !is.na(eventID),
-                  !is.na(event_month),
-                  nzchar(event_month)) %>%
-    dplyr::distinct(deploymentID, eventID, .keep_all = TRUE) %>%
-    dplyr::count(deploymentID, month = event_month, name = "wolf_events")
+                  !is.na(eventID)) %>%
+    dplyr::arrange(event_time) %>%
+    dplyr::distinct(deploymentID, eventID, .keep_all = TRUE)
+  if (anyNA(wolf_events$event_time)) stop("Missing forest target event time.")
+  source_event_count <- nrow(wolf_events)
+  wolf_events <- wolf_events %>%
+    dplyr::mutate(month = format(event_time, "%Y-%m", tz = "UTC")) %>%
+    dplyr::inner_join(month_effort %>% dplyr::select(deploymentID, month, start, end),
+                      by = c("deploymentID", "month")) %>%
+    dplyr::filter(event_time >= start, event_time < end) %>%
+    dplyr::count(deploymentID, month, name = "wolf_events")
+  modeled_event_count <- sum(wolf_events$wolf_events)
+  overlap <- deployments %>%
+    dplyr::arrange(plotID, start_date, end_date) %>%
+    dplyr::group_by(plotID) %>%
+    dplyr::mutate(previous_end = dplyr::lag(cummax(as.numeric(end_date))),
+                  overlap_days = pmax(0, pmin(previous_end, as.numeric(end_date)) - as.numeric(start_date))) %>%
+    dplyr::ungroup()
+  readr::write_csv(data.frame(source_events = source_event_count, setup_only_events_excluded = 0L,
+    outside_effort_events_excluded = source_event_count - modeled_event_count,
+    modeled_events = modeled_event_count,
+    overlapping_sites = dplyr::n_distinct(overlap$plotID[which(overlap$overlap_days > 0)]),
+    overlapping_deployment_days = sum(overlap$overlap_days, na.rm = TRUE)),
+    path_out(paste0(SURVEY_PREFIX, "_input_audit.csv")))
 
   model_dat <- month_effort %>%
     dplyr::left_join(wolf_events, by = c("deploymentID", "month")) %>%
@@ -1055,51 +1079,31 @@ extract_eta_matrix <- function(samples, stack_index, expected_n_stack = NULL) {
   if (is.null(dim(out))) out <- matrix(out, nrow = length(stack_index))
   out
 }
-
-# Extract a hyperparameter vector across posterior samples, with a fallback value.
-sample_hyper_vector <- function(samples, pattern, fallback, transform = identity) {
+# The public INLA sampler is called with intern=FALSE. Every likelihood draw
+# must supply its single named parameter on the natural scale.
+sample_hyper_vector <- function(samples, pattern) {
   vapply(samples, function(s) {
     hp <- s$hyperpar
-    if (!is.null(hp) && length(hp)) {
-      i <- grep(pattern, names(hp), ignore.case = TRUE)
-      if (length(i)) {
-        val <- as.numeric(hp[i[[1]]])
-        val <- transform(val)
-        if (is.finite(val)) return(val)
-      }
+    i <- grep(pattern, names(hp), ignore.case = TRUE)
+    if (length(i) != 1L || !is.numeric(hp) || !is.finite(hp[[i]])) {
+      stop("Missing, ambiguous or non-finite natural-scale hyperparameter matching ", pattern, ".")
     }
-    fallback
-  }, numeric(1))
+    unname(hp[[i]])
+  }, numeric(1L))
 }
 
-# Extract zero-inflation probability draws across posterior samples.
 extract_pi_samples <- function(fit, samples, family) {
   if (!is_zi(family)) return(rep(0, length(samples)))
-  fallback <- hyp_point(fit, PAT_ZPROB)
-  if (!is.finite(fallback)) fallback <- plogis(PRIOR_ZI_LOGIT_MEAN)
-  p <- sample_hyper_vector(samples, PAT_ZPROB, fallback)
-
-  # If samples accidentally came back on logit scale, transform them. This branch
-  # is intentionally conservative and only triggers for values outside [0, 1].
-  if (any(is.finite(p) & (p < 0 | p > 1))) {
-    p <- plogis(p)
-  }
-  pmin(pmax(p, 0), 1)
+  p <- sample_hyper_vector(samples, "^zero[- ]probability parameter for zero[- ]inflated")
+  if (any(p < 0 | p >= 1)) stop("Invalid natural-scale structural-zero probability draw.")
+  p
 }
 
-# Extract NB size draws across posterior samples.
 extract_size_samples <- function(fit, samples, family) {
   if (!is_nb(family)) return(rep(NA_real_, length(samples)))
-  fallback <- nb_size_point(fit)
-  if (!is.finite(fallback) || fallback <= 0) fallback <- 1e6
-  s <- sample_hyper_vector(samples, PAT_NB_SIZE, fallback)
-
-  # If samples accidentally came back on log-size scale, exponentiate values that
-  # look like internal-scale log(size). This is a fallback only.
-  if (median(s, na.rm = TRUE) < 0 || any(s <= 0, na.rm = TRUE)) {
-    s <- exp(s)
-  }
-  fam_nb_size(s)
+  size <- sample_hyper_vector(samples, "^size for (the )?nbinomial")
+  if (any(size <= 0)) stop("Invalid natural-scale negative-binomial size draw.")
+  size
 }
 
 # Build per-row posterior draws of mean, variance, and fitted counts from samples.
@@ -1195,16 +1199,6 @@ summarise_ppc_simulations <- function(sim, model_dat, method) {
 
   list(summary = summary, row_pit = row_pit, camera_pit = cam_pit,
        sim = sim, sim_camera = sim_camera, nsim = nsim)
-}
-
-# Kolmogorov-Smirnov p-value testing PIT values against uniformity.
-ks_uniform_p_value <- function(pit) {
-  pit <- pit[is.finite(pit)]
-  if (length(pit) < 5) return(NA_real_)
-  suppressWarnings(tryCatch(
-    ks.test(pit, "punif")$p.value,
-    error = function(e) NA_real_
-  ))
 }
 
 # Two-sided permutation test of residual spatial autocorrelation (Moran I).
@@ -1339,12 +1333,12 @@ compute_diagnostics <- function(fit, samples, model_dat, obs_index, camera_sf,
   model_dat$pearson <- (model_dat$y - model_dat$fitted_count) /
     sqrt(pmax(model_dat$fit_var, 1e-9))
 
-  if (!is.null(fit$summary.fitted.values) &&
+  # The inverse-link summary is the count-component rate per unit exposure.
+  model_dat$conditional_count_from_draws <- rowMeans(obs_draws$mu)
+  model_dat$inla_conditional_count <- if (!is.null(fit$summary.fitted.values) &&
       nrow(fit$summary.fitted.values) >= max(obs_index)) {
-    model_dat$inla_fitted_mean <- fit$summary.fitted.values$mean[obs_index]
-  } else {
-    model_dat$inla_fitted_mean <- NA_real_
-  }
+    model_dat$total_effort_days * fit$summary.fitted.values$mean[obs_index]
+  } else rep(NA_real_, nrow(model_dat))
 
   camera_diag <- camera_residual_diagnostics(model_dat, obs_draws)
   coords_camera <- st_coordinates(camera_sf)
@@ -1352,28 +1346,18 @@ compute_diagnostics <- function(fit, samples, model_dat, obs_index, camera_sf,
                       nperm = MORAN_NPERM, two_sided = TRUE)
 
   fitted_check <- data.frame(
-    check = c("observed_total", "posterior_sample_fitted_total", "inla_fitted_total",
-              "cor_posterior_fitted_vs_inla_fitted"),
-    value = c(
-      sum(model_dat$y),
-      sum(model_dat$fitted_count),
-      sum(model_dat$inla_fitted_mean, na.rm = TRUE),
-      safe_cor(model_dat$fitted_count, model_dat$inla_fitted_mean)
-    )
+    check = c("observed_total", "posterior_expected_count_total", "posterior_conditional_count_total",
+              "inla_conditional_count_total", "cor_posterior_vs_inla_conditional_counts"),
+    value = c(sum(model_dat$y), sum(model_dat$fitted_count),
+              sum(model_dat$conditional_count_from_draws), sum(model_dat$inla_conditional_count),
+              safe_cor(model_dat$conditional_count_from_draws, model_dat$inla_conditional_count))
   )
 
   row_disp <- mean(model_dat$pearson^2, na.rm = TRUE)
   cam_disp <- mean(camera_diag$pearson^2, na.rm = TRUE)
 
-  # Required-check gate: posterior predictive checks (total events, zero
-  # fraction, max count) plus residual spatial autocorrelation (Moran's I).
-  # PIT KS (ppc_pit_ks_row / ppc_pit_ks_camera, printed below) is computed
-  # and reported as supporting evidence of calibration but deliberately does
-  # NOT gate diagnostics_ok: PIT KS is sensitive to camera-level clustering
-  # and small-count discreteness in a way that does not track whether the
-  # mapped spatial surface is distorted, so a low PIT KS p-value alone is
-  # not treated as disqualifying. It is never silently dropped -- it is
-  # printed and logged alongside the gated checks.
+  # Totals coincide across levels. Zeros and maxima reveal different discrepancies.
+  row_failures <- ppc$summary$stat[ppc$summary$level == "model_row" & !ppc$summary$pass]
   ppc_total_pass <- ppc_pass_lookup(ppc$summary, "camera", "total_events")
   ppc_zero_pass <- ppc_pass_lookup(ppc$summary, "camera", "zero_fraction")
   ppc_max_pass <- ppc_pass_lookup(ppc$summary, "camera", "max_count")
@@ -1390,8 +1374,9 @@ compute_diagnostics <- function(fit, samples, model_dat, obs_index, camera_sf,
     moran_expected = moran$expected,
     moran_p = moran$p_value,
     moran_alternative = moran$alternative,
-    ppc_pit_ks_row = ks_uniform_p_value(ppc$row_pit),
-    ppc_pit_ks_camera = ks_uniform_p_value(ppc$camera_pit),
+    # Retain legacy keys for callers. In-sample posterior PITs share fitted effects.
+    ppc_pit_ks_row = NA_real_,
+    ppc_pit_ks_camera = NA_real_,
     pit_mean_row = mean(ppc$row_pit, na.rm = TRUE),
     pit_mean_camera = mean(ppc$camera_pit, na.rm = TRUE),
     ppc_method = "joint_posterior",
@@ -1403,8 +1388,10 @@ compute_diagnostics <- function(fit, samples, model_dat, obs_index, camera_sf,
     ppc_zero_pass = ppc_zero_pass,
     ppc_max_pass = ppc_max_pass,
     moran_pass = moran_pass,
-    diagnostics_ok = ppc_total_pass && ppc_zero_pass && ppc_max_pass && moran_pass,
+    row_ppc_failures = row_failures,
+    diagnostics_ok = !length(row_failures) && ppc_total_pass && ppc_zero_pass && ppc_max_pass && moran_pass,
     fitted_check = fitted_check,
+    replicated_counts = sim,
     obs_draws = obs_draws
   )
 
@@ -1444,7 +1431,7 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
                                                  prefix = SURVEY_PREFIX,
                                                  final_model = FINAL_MODEL_NAME,
                                                  max_lag = 5L,
-                                                 min_pairs = 5L) {
+                                                 min_pairs = 5L, draws, replicated_counts) {
   required <- c("plotID", "start", "month", "pearson")
   missing <- setdiff(required, names(model_dat))
   note_file <- path_out(paste0(prefix, "_", final_model,
@@ -1463,6 +1450,7 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
 
   dat <- model_dat %>%
     mutate(
+      source_row = seq_len(nrow(model_dat)),
       start_date = as_utc_date(start),
       start_doy = as.integer(format(start_date, "%j"))
     ) %>%
@@ -1525,6 +1513,8 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
 
       data.frame(
         plotID = d$plotID[current],
+        previous_row = d$source_row[previous],
+        current_row = d$source_row[current],
         lag = lag_k,
         start_previous = d$start[previous],
         start_current = d$start[current],
@@ -1549,9 +1539,8 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
     )
   }
 
-  safe_cor_p <- function(a, b) {
-    safe_cor_p_value(a, b, min_pairs)
-  }
+  # Adjacent pairs share fitted site effects and sometimes observations.
+  # Their pooled correlation is reported as a descriptive statistic.
 
   lag_summary <- if (nrow(lag_pairs)) {
     lag_pairs %>%
@@ -1560,7 +1549,6 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
         n_pairs = n(),
         n_cameras = n_distinct(plotID),
         correlation = safe_cor(residual_previous, residual_current),
-        p_value = safe_cor_p(residual_previous, residual_current),
         mean_days_between = mean(days_between, na.rm = TRUE),
         median_days_between = median(days_between, na.rm = TRUE),
         .groups = "drop"
@@ -1571,10 +1559,37 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
       n_pairs = integer(),
       n_cameras = integer(),
       correlation = numeric(),
-      p_value = numeric(),
       mean_days_between = numeric(),
       median_days_between = numeric()
     )
+  }
+
+  # Compare observations and replicated counts against the SAME posterior draw.
+  # Each draw preserves the camera field, month effects, exposure and the actual
+  # overlapping pairs. Tail areas are posterior predictive discrepancies.
+  scale <- sqrt(pmax(draws$fit_var, 1e-12))
+  observed_resid <- (model_dat$y - draws$fitted) / scale
+  replicated_resid <- (replicated_counts - draws$fitted) / scale
+  lag_summary$observed_draw_median <- lag_summary$replicate_draw_median <-
+    lag_summary$predictive_tail_area <- rep(NA_real_, nrow(lag_summary))
+  lag_summary$usable_draws <- integer(nrow(lag_summary))
+  for (i in seq_len(nrow(lag_summary))) {
+    pairs <- lag_pairs[lag_pairs$lag == lag_summary$lag[i], ]
+    if (nrow(pairs) < min_pairs) next
+    draw_correlation <- function(residual) {
+      vapply(seq_len(ncol(residual)), function(j) {
+        safe_cor(residual[pairs$previous_row, j], residual[pairs$current_row, j])
+      }, numeric(1L))
+    }
+    obs <- draw_correlation(observed_resid)
+    replicated <- draw_correlation(replicated_resid)
+    good <- is.finite(obs) & is.finite(replicated)
+    if (!any(good)) next
+    lag_summary$usable_draws[i] <- sum(good)
+    lag_summary$observed_draw_median[i] <- median(obs[good])
+    lag_summary$replicate_draw_median[i] <- median(replicated[good])
+    lag_summary$predictive_tail_area[i] <- min(1, 2 * min(mean(replicated[good] <= obs[good]),
+                                                           mean(replicated[good] >= obs[good])))
   }
 
   readr::write_csv(
@@ -1583,7 +1598,7 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
                     "_temporal_within_camera_lag_correlation.csv"))
   )
 
-  lag1 <- lag_pairs %>% filter(lag == 1L)
+  lag1 <- if (nrow(lag_pairs)) lag_pairs %>% filter(lag == 1L) else lag_pairs
   if (nrow(lag1) >= min_pairs &&
       is.finite(safe_cor(lag1$residual_previous, lag1$residual_current))) {
     lag1_row <- lag_summary %>% filter(lag == 1L)
@@ -1592,14 +1607,13 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
       geom_hline(yintercept = 0, linetype = 2, colour = "grey70") +
       geom_vline(xintercept = 0, linetype = 2, colour = "grey70") +
       geom_point(alpha = 0.75) +
-      geom_smooth(se = TRUE, method = "lm", formula = y ~ x) +
+      geom_smooth(se = FALSE, method = "lm", formula = y ~ x) +
       labs(
         title = paste0("Within-camera lag-1 residual correlation: ", prefix),
         subtitle = sprintf(
-          "%s | r = %.3f, p = %.3g, n = %d pairs, median gap = %.1f days",
+          "%s | descriptive r = %.3f, n = %d pairs, median gap = %.1f days",
           final_model,
           lag1_row$correlation[[1]],
-          lag1_row$p_value[[1]],
           lag1_row$n_pairs[[1]],
           lag1_row$median_days_between[[1]]
         ),
@@ -1724,9 +1738,8 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
   lag1_summary <- lag_summary %>% filter(lag == 1L)
   lag1_line <- if (nrow(lag1_summary)) {
     sprintf(
-      "Within-camera lag-1 residual correlation: r = %.3f, p = %.4g, n pairs = %d, cameras = %d, median gap = %.1f days.",
+      "Descriptive within-camera lag-1 residual correlation: r = %.3f, n pairs = %d, cameras = %d, median gap = %.1f days.",
       lag1_summary$correlation[[1]],
-      lag1_summary$p_value[[1]],
       lag1_summary$n_pairs[[1]],
       lag1_summary$n_cameras[[1]],
       lag1_summary$median_days_between[[1]]
@@ -1753,10 +1766,14 @@ temporal_autocorrelation_diagnostics <- function(model_dat,
     sprintf("Cameras used: %d", dplyr::n_distinct(dat$plotID)),
     sprintf("Unique deployment start dates: %d", dplyr::n_distinct(dat$start_date)),
     "",
-    "Diagnostics are based on Pearson residuals from the fitted model.",
+    "Correlations describe fitted Pearson residuals. Shared fitted camera effects and overlapping pairs affect their null distribution.",
     if (isTRUE(settings$use_month_effect)) "Residuals are assessed after adjustment for calendar month." else "This survey covers a single month and uses no month fixed effect.",
     "",
     lag1_line,
+    if (nrow(lag1_summary)) sprintf(
+      "Lag-1 posterior predictive two-sided tail area = %.3f (%d usable paired draws).",
+      lag1_summary$predictive_tail_area[[1]], lag1_summary$usable_draws[[1]]),
+    "Draw-wise Pearson residuals use each draw's expected count and conditional variance for both observed and replicate counts.",
     acf_line
   )
 
@@ -1822,9 +1839,8 @@ write_diagnostic_plots <- function(diag, camera_sf) {
                    fill = "grey55", colour = "white", boundary = 0) +
     geom_hline(yintercept = 1, linetype = 2, colour = "red") +
     labs(
-      title = "Posterior predictive PIT, model rows",
-      subtitle = sprintf("mean %.3f | KS p %.3g",
-                         diag$pit_mean_row, diag$ppc_pit_ks_row),
+      title = "Within-sample posterior predictive PIT, model rows",
+      subtitle = sprintf("Descriptive mean %.3f", diag$pit_mean_row),
       x = "PIT", y = "density"
     ) +
     xlim(0, 1) +
@@ -1838,9 +1854,8 @@ write_diagnostic_plots <- function(diag, camera_sf) {
                    fill = "grey55", colour = "white", boundary = 0) +
     geom_hline(yintercept = 1, linetype = 2, colour = "red") +
     labs(
-      title = "Posterior predictive PIT, camera aggregates",
-      subtitle = sprintf("mean %.3f | KS p %.3g",
-                         diag$pit_mean_camera, diag$ppc_pit_ks_camera),
+      title = "Within-sample posterior predictive PIT, camera aggregates",
+      subtitle = sprintf("Descriptive mean %.3f", diag$pit_mean_camera),
       x = "PIT", y = "density"
     ) +
     xlim(0, 1) +
@@ -2502,7 +2517,9 @@ write_month_coefficients <- function(fit, model_dat, settings) {
     mean_log_rate_ratio = month_summary[, "mean"],
     q025_log_rate_ratio = month_summary[, "0.025quant"],
     q975_log_rate_ratio = month_summary[, "0.975quant"],
-    mean_rate_ratio = exp(month_summary[, "mean"]),
+    mean_rate_ratio = vapply(fit$marginals.fixed[month_terms], function(marginal) {
+      INLA::inla.emarginal(exp, marginal)
+    }, numeric(1L)),
     q025_rate_ratio = exp(month_summary[, "0.025quant"]),
     q975_rate_ratio = exp(month_summary[, "0.975quant"]),
     row.names = NULL
@@ -2617,10 +2634,10 @@ make_prediction_outputs <- function(fit_obj, settings, family, nsim = PPC_NSIM,
   pred_table <- st_drop_geometry(pred_sf)
   readr::write_csv(pred_table, path_out(paste0(SURVEY_PREFIX, "_final_prediction_grid.csv")))
 
-  cols <- c("mean", "sd", "cv", "q025", "q975")
+  cols <- c("median", "q025", "q975", "interval_width", "relative_interval_width")
   rasters <- setNames(lapply(cols, function(col) {
     r <- terra::rast(pred_table[, c("x", "y", col)], type = "xyz", crs = st_crs(pred_sf)$wkt)
-    names(r) <- if (col == "mean") paste0(TARGET_SLUG, "_events_per_100_camera_days") else paste0("posterior_", col)
+    names(r) <- paste0("posterior_", col)
     terra::writeRaster(r, path_out(paste0(SURVEY_PREFIX, "_final_predicted_events_per_100_days_",
                                           col, ".tif")), overwrite = TRUE)
     r
@@ -2631,7 +2648,7 @@ make_prediction_outputs <- function(fit_obj, settings, family, nsim = PPC_NSIM,
                  annualization = annualization, overall_rate = overall_rate))
 }
 
-# Render and save the mean, SD, and CV map figures.
+# Render median rates and absolute and relative credible-interval widths.
 plot_map_outputs <- function(camera_sf, model_dat, rasters, overall_rate,
                              annualization = NULL) {
   plot_label <- sub(" survey$", "", SURVEY_LABEL)
@@ -2648,8 +2665,8 @@ plot_map_outputs <- function(camera_sf, model_dat, rasters, overall_rate,
     d
   }
 
-  mean_df <- raster_to_df(rasters$mean, "rate")
-  cap <- quantile(mean_df$rate, 0.98, na.rm = TRUE)
+  median_df <- raster_to_df(rasters$median, "rate")
+  cap <- quantile(median_df$rate, 0.98, na.rm = TRUE)
 
   camera_obs <- camera_summary_from_model(model_dat)
   positive_sf <- camera_sf
@@ -2657,8 +2674,8 @@ plot_map_outputs <- function(camera_sf, model_dat, rasters, overall_rate,
   positive_sf$wolf_events <- camera_obs$wolf_events
   positive_sf <- positive_sf[camera_obs$wolf_events > 0, ]
 
-  mean_plot <- ggplot() +
-    geom_raster(data = mean_df,
+  median_plot <- ggplot() +
+    geom_raster(data = median_df,
                 aes(x, y, fill = pmin(rate, cap)),
                 interpolate = TRUE) +
     geom_sf(data = camera_sf,
@@ -2681,55 +2698,36 @@ plot_map_outputs <- function(camera_sf, model_dat, rasters, overall_rate,
                           guide = guide_legend(order = 2)) +
     coord_sf(datum = NA) +
     labs(title = paste0(TARGET_TITLE, " encounter-frequency surface: ", plot_label),
-         subtitle = paste0("posterior mean of ", agg_word, "expected encounter frequency"),
+         subtitle = paste0("posterior median of ", agg_word, "expected encounter frequency"),
          x = "Easting, UTM 34N", y = "Northing, UTM 34N") +
     theme_minimal(base_size = 13) +
     theme(panel.grid = element_blank(), legend.position = "right")
 
-  ggsave(path_out(paste0(SURVEY_PREFIX, "_final_event_frequency_mean.png")),
-         mean_plot, width = 9.5, height = 9, dpi = 150)
+  ggsave(path_out(paste0(SURVEY_PREFIX, "_final_event_frequency_median.png")),
+         median_plot, width = 9.5, height = 9, dpi = 150)
 
-  sd_df <- raster_to_df(rasters$sd, "sd")
-  sd_cap <- quantile(sd_df$sd, 0.98, na.rm = TRUE)
-  sd_plot <- ggplot() +
-    geom_raster(data = sd_df, aes(x, y, fill = pmin(sd, sd_cap)),
-                interpolate = TRUE) +
-    geom_sf(data = camera_sf,
-            shape = 21, size = 1.4, fill = "white",
-            colour = "grey35", stroke = 0.25) +
-    scale_fill_viridis_c(option = "viridis", na.value = NA,
-                         name = "posterior SD\n(events /100 camera-days)",
-                         labels = label_number(accuracy = 0.01)) +
-    coord_sf(datum = NA) +
-    labs(title = paste0("Uncertainty surface: ", plot_label),
-         subtitle = paste0("posterior standard deviation of ", agg_word, "expected encounter frequency"),
-         x = "Easting, UTM 34N", y = "Northing, UTM 34N") +
-    theme_minimal(base_size = 13) +
-    theme(panel.grid = element_blank(), legend.position = "right")
-
-  ggsave(path_out(paste0(SURVEY_PREFIX, "_final_event_frequency_sd.png")),
-         sd_plot, width = 9.5, height = 9, dpi = 150)
-
-  cv_df <- raster_to_df(rasters$cv, "cv")
-  cv_cap <- quantile(cv_df$cv, 0.98, na.rm = TRUE)
-  cv_plot <- ggplot() +
-    geom_raster(data = cv_df, aes(x, y, fill = pmin(cv, cv_cap)),
-                interpolate = TRUE) +
-    geom_sf(data = camera_sf,
-            shape = 21, size = 1.4, fill = "white",
-            colour = "grey35", stroke = 0.25) +
-    scale_fill_viridis_c(option = "cividis", na.value = NA,
-                         name = "posterior CV\n(SD / mean, unitless)",
-                         labels = label_number(accuracy = 0.01)) +
-    coord_sf(datum = NA) +
-    labs(title = paste0("Relative uncertainty surface: ", plot_label),
-         subtitle = paste0("posterior coefficient of variation (SD / mean) of ", agg_word, "expected encounter frequency"),
-         x = "Easting, UTM 34N", y = "Northing, UTM 34N") +
-    theme_minimal(base_size = 13) +
-    theme(panel.grid = element_blank(), legend.position = "right")
-
-  ggsave(path_out(paste0(SURVEY_PREFIX, "_final_event_frequency_cv.png")),
-         cv_plot, width = 9.5, height = 9, dpi = 150)
+  save_width_plot <- function(column, relative = FALSE) {
+    d <- raster_to_df(rasters[[column]], "width")
+    limit <- quantile(d$width, 0.98, na.rm = TRUE)
+    legend <- if (relative) "interval width / median" else "interval width\n(events /100 camera-days)"
+    caption <- if (relative) "95% credible interval width divided by posterior median" else
+      "Width of the pointwise 95% credible interval for the expected rate"
+    p <- ggplot() +
+      geom_raster(data = d, aes(x, y, fill = pmin(width, limit)), interpolate = TRUE) +
+      geom_sf(data = camera_sf, shape = 21, size = 1.4, fill = "white",
+              colour = "grey35", stroke = 0.25) +
+      scale_fill_viridis_c(option = if (relative) "cividis" else "viridis",
+                           na.value = NA, name = legend, labels = label_number(accuracy = 0.01)) +
+      coord_sf(datum = NA) +
+      labs(title = paste("Encounter-rate uncertainty", plot_label, sep = " - "), subtitle = caption,
+           x = "Easting, UTM 34N", y = "Northing, UTM 34N") +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid = element_blank(), legend.position = "right")
+    ggsave(path_out(paste0(SURVEY_PREFIX, "_final_event_frequency_", column, ".png")),
+           p, width = 9.5, height = 9, dpi = 150)
+  }
+  save_width_plot("interval_width")
+  save_width_plot("relative_interval_width", relative = TRUE)
 
   invisible(TRUE)
 }
@@ -2747,6 +2745,7 @@ spatial_block_cv <- function(model_dat, settings, family, K = CV_K) {
 # List which required diagnostics failed (empty if all pass).
 diagnostic_failures <- function(diag) {
   c(
+    if (length(diag$row_ppc_failures)) paste("model-row PPC", diag$row_ppc_failures),
     if (!isTRUE(diag$ppc_total_pass)) "camera-level PPC total events" else NULL,
     if (!isTRUE(diag$ppc_zero_pass)) "camera-level PPC zero fraction" else NULL,
     if (!isTRUE(diag$ppc_max_pass)) "camera-level PPC max count" else NULL,
@@ -2842,7 +2841,19 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
                   compare_metric("Camera RMSE count", "camera", "rmse_count"),
                   compare_metric("Camera RMSE rate /100", "camera", "rmse_rate_per100"),
                   compare_metric("Camera 90% predictive coverage", "camera", "coverage_90"),
-                  "  The matched score CSV contains per-fold scores and Monte Carlo diagnostics.")
+                  compare_metric("Row density estimates with effective draws below 10", "model_row",
+                                 "n_predictive_density_ess_below_10"),
+                  compare_metric("Camera joint density estimates with effective draws below 10", "camera",
+                                 "n_joint_predictive_density_ess_below_10"),
+                  "  Count and rate RMSE use posterior medians of latent expected counts over each held-out exposure.",
+                  "  Ranking pairs and top-quarter membership are formed within each training fit. The score CSV lists the fold results.",
+                  "  Low effective draw counts flag unstable density estimates. Check larger independent draws before interpreting small log-score differences.")
+    hs <- cv$training_hotspot_validation
+    h <- hs[hs$fold == "pooled", , drop = FALSE]
+    if (nrow(h)) cv_lines <- c(cv_lines,
+        sprintf("  Across training-selected upper-decile maps, %d of %d held-out cameras fell inside a training footprint and %d fell in its upper decile.",
+                h$n_in_training_domain, h$n_heldout_cameras, h$n_in_training_hotspot),
+        "  Training-hotspot and background counts and effort appear in the training_hotspot_validation CSV.")
   }
 
   temporal_lines <- if (!is.null(temporal_diag) &&
@@ -2862,15 +2873,16 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
       if (isTRUE(settings$use_month_effect)) "  Residuals are assessed after adjustment for calendar month." else "  Single-month survey with a spatial field and intercept.",
       if (nrow(lag1)) {
         sprintf(
-          "  Within-camera lag-1 residual correlation: r = %.3f, p = %.4g, n pairs = %d, median gap = %.1f days",
+          "  Descriptive within-camera lag-1 residual correlation: r = %.3f, n pairs = %d, median gap = %.1f days",
           lag1$correlation[[1]],
-          lag1$p_value[[1]],
           lag1$n_pairs[[1]],
           lag1$median_days_between[[1]]
         )
       } else {
         "  Within-camera lag-1 residual correlation: not evaluable"
       },
+      if (nrow(lag1)) sprintf("  Lag-1 posterior predictive two-sided tail area: %.3f (%d paired draws).",
+                            lag1$predictive_tail_area[[1]], lag1$usable_draws[[1]]),
       if (is.finite(acf1)) {
         sprintf("  Date-ordered mean residual ACF, lag 1: %.3f", acf1)
       } else {
@@ -2903,14 +2915,19 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
     sprintf("  PPC method: %s", diag$ppc_method),
     sprintf("  Pearson dispersion, model rows: %.3f", diag$pearson_disp),
     sprintf("  Pearson dispersion, camera aggregates: %.3f", diag$pearson_disp_camera),
+    sprintf("  Model-row PPC total events / zero fraction / max count pass: %s / %s / %s",
+            ppc_pass_lookup(diag$ppc, "model_row", "total_events"),
+            ppc_pass_lookup(diag$ppc, "model_row", "zero_fraction"),
+            ppc_pass_lookup(diag$ppc, "model_row", "max_count")),
     sprintf("  Camera-level PPC total events pass: %s", isTRUE(diag$ppc_total_pass)),
     sprintf("  Camera-level PPC zero fraction pass: %s", isTRUE(diag$ppc_zero_pass)),
     sprintf("  Camera-level PPC max count pass: %s", isTRUE(diag$ppc_max_pass)),
     sprintf("  Residual Moran's I: %.3f; expected %.3f; two-sided p = %.3f",
             diag$moran_I, diag$moran_expected, diag$moran_p),
     sprintf("  Residual Moran pass: %s", isTRUE(diag$moran_pass)),
-    sprintf("  Row PIT KS p: %.4g", diag$ppc_pit_ks_row),
-    sprintf("  Camera PIT KS p: %.4g", diag$ppc_pit_ks_camera),
+    sprintf("  Descriptive within-sample PIT means, rows / cameras: %.3f / %.3f.",
+            diag$pit_mean_row, diag$pit_mean_camera),
+    "  The observations used for these PITs also informed the fitted field and coefficients.",
     if (is_zi(FINAL_FAMILY)) sprintf("  Zero-inflation probability posterior mean: %.3f", diag$pi_hat) else NULL,
     if (is_nb(FINAL_FAMILY)) sprintf("  Negative-binomial size posterior mean: %.3f", diag$size_hat) else NULL,
     sprintf("  Passes required checks: %s", passes_required),
@@ -2938,7 +2955,7 @@ write_validation_report <- function(model_dat, diag, cv, prediction,
     sprintf("  Relative %s encounter frequency only.", TARGET_LABEL),
     "  Not abundance, density, occupancy, or population size.",
     if (isTRUE(settings$use_month_effect)) {
-      sprintf("  Spatial surface is month-adjusted and annualized over the sampled %s months.",
+      sprintf("  Spatial surface is month-adjusted and effort-weighted over the sampled %s months.",
               SURVEY_YEAR)
     } else {
       sprintf("  Spatial surface is for a single period (%s); no month adjustment.",
@@ -2963,9 +2980,14 @@ write_manifest <- function(model_dat, diag, cv) {
     effort_days = sum(model_dat$total_effort_days),
     month_effect = isTRUE(settings$use_month_effect),
     diagnostics_ok = isTRUE(diag$diagnostics_ok),
+    diagnostic_gate = "model_row_and_camera_PPC_plus_residual_Moran",
+    row_ppc_ok = !length(diag$row_ppc_failures),
     spatial_cv_run = !is.null(cv),
     run_profile = RUN_PROFILE,
     rate_map_method = "joint_posterior_survey_period",
+    cv_point_forecast = "posterior_median_of_expected_count_at_recorded_effort",
+    cv_rank_summary = "within_fold_only",
+    cv_hotspot_validation = "training_footprint_training_month_weights_median_upper_decile",
     map_draws = PPC_NSIM,
     map_seed = 2024L,
     matched_cv_seed = if (!is.null(cv)) 1729L else NA_integer_,
@@ -3190,14 +3212,14 @@ mesh_settings_variants <- function(settings) {
   list(
     current = settings,
     finer = modifyList(settings, list(
-      mesh_cutoff_m = max(100, settings$mesh_cutoff_m * 0.70),
-      mesh_max_edge = pmax(100, settings$mesh_max_edge * 0.70),
-      mesh_offset = pmax(500, settings$mesh_offset * 0.80)
+      mesh_cutoff_m = settings$mesh_cutoff_m * 0.70,
+      mesh_max_edge = settings$mesh_max_edge * 0.70,
+      mesh_offset = settings$mesh_offset
     )),
     coarser = modifyList(settings, list(
       mesh_cutoff_m = settings$mesh_cutoff_m * 1.45,
       mesh_max_edge = settings$mesh_max_edge * 1.45,
-      mesh_offset = settings$mesh_offset * 1.20
+      mesh_offset = settings$mesh_offset
     ))
   )
 }
@@ -3284,7 +3306,7 @@ write_workflow_order_report <- function() {
     "   Sample the observed-data posterior and check simulated counts and spatial and temporal residuals.",
     "",
     "7. Joint posterior mapping",
-    "   Project the field and average the month-specific rates within each draw. Export means, SDs, CVs and pointwise 95% credible bounds.",
+    "   Project the field and average the month-specific rates within each draw. Export posterior medians, pointwise 95% credible bounds and absolute and relative interval widths.",
     "",
     "8. Prior, mesh and hotspot sensitivity",
     "   Compare the spatial field to the fitted nonspatial baseline on the same grid under every distinct declared variant.",
@@ -3434,13 +3456,15 @@ write_model_choice_report <- function(model_comparison) {
     "Final model-choice report:",
     "",
     sprintf("Configured final model: %s, family = %s.", FINAL_MODEL_NAME, fit_family(FINAL_FAMILY)),
+    if (isTRUE(settings$use_month_effect)) "All candidates use calendar-month effects and the spatial field." else
+      "All candidates use an intercept and spatial field for this single-month survey.",
     "The configured final model is used for mapping, diagnostics, mesh sensitivity, and spatial CV.",
     "Use model comparison together with posterior predictive checks, spatial CV, residual diagnostics, prior sensitivity, and parsimony."
   )
 
   if (!is.null(model_comparison) && nrow(model_comparison)) {
     best <- model_comparison[order(model_comparison$waic), ][1, ]
-    lines <- c(lines, "", sprintf("Best WAIC model in the comparison table: %s, WAIC = %.2f.", best$model, best$waic))
+    lines <- c(lines, "", sprintf("Lowest WAIC among candidate likelihoods: %s (%.2f).", comparison_tag(as.character(best$model)), best$waic))
 
     # Everything below is stated relative to the family this survey actually
     # configured, not to a fixed assumption that NB is the configured model.
@@ -3449,7 +3473,7 @@ write_model_choice_report <- function(model_comparison) {
     cfg_tag <- comparison_tag(cfg_row)
 
     if (nrow(cfg)) {
-      lines <- c(lines, sprintf("Configured %s spatial-month WAIC = %.2f, DIC = %.2f.",
+      lines <- c(lines, sprintf("Configured %s spatial WAIC = %.2f, DIC = %.2f.",
                                 cfg_tag, cfg$waic[[1]], cfg$dic[[1]]))
       if (is.finite(cfg$zi_prob_mean[[1]])) {
         lines <- c(lines, sprintf("%s estimated zero-inflation probability mean in comparison fit: %.3f.",
@@ -3474,11 +3498,11 @@ write_model_choice_report <- function(model_comparison) {
       o <- others[i, ]
       o_tag <- comparison_tag(as.character(o$model[[1]]))
       if (nrow(cfg) && is.finite(o$waic[[1]]) && is.finite(cfg$waic[[1]])) {
-        lines <- c(lines, sprintf("%s spatial-month WAIC = %.2f; delta(%s - %s) = %.2f.",
+        lines <- c(lines, sprintf("%s spatial WAIC = %.2f; delta(%s - %s) = %.2f.",
                                   o_tag, o$waic[[1]], o_tag, cfg_tag,
                                   o$waic[[1]] - cfg$waic[[1]]))
       } else {
-        lines <- c(lines, sprintf("%s spatial-month WAIC = %.2f.", o_tag, o$waic[[1]]))
+        lines <- c(lines, sprintf("%s spatial WAIC = %.2f.", o_tag, o$waic[[1]]))
       }
       if (is.finite(o$zi_prob_mean[[1]])) {
         lines <- c(lines, sprintf("%s estimated zero-inflation probability mean in comparison fit: %.3f.",
@@ -3496,7 +3520,7 @@ write_model_choice_report <- function(model_comparison) {
     for (i in seq_len(nrow(model_comparison))) {
       m <- model_comparison[i, ]
       if (is.finite(m$cpo_failure_rate[[1]]) && m$cpo_failure_rate[[1]] > 0) {
-        lines <- c(lines, sprintf("%s spatial-month CPO failure rate = %.3f.",
+        lines <- c(lines, sprintf("%s spatial CPO failure rate = %.3f.",
                                   comparison_tag(as.character(m$model[[1]])),
                                   m$cpo_failure_rate[[1]]))
       }
@@ -3507,22 +3531,12 @@ write_model_choice_report <- function(model_comparison) {
       gap <- best$waic[[1]] - cfg$waic[[1]]
       if (identical(as.character(best$model[[1]]), cfg_row)) {
         lines <- c(lines, sprintf(
-          "%s spatial-month is the best WAIC model in the comparison set; retain it unless PPC/CV diagnostics fail.",
+          "%s has the lowest WAIC among the fitted candidates. The validation report gives its predictive checks and held-out performance.",
           cfg_tag))
       } else if (is.finite(gap) && abs(gap) < 2) {
-        # When the marginally-better model is zero-inflated, name its fitted
-        # zero-inflation probability: a low value is the substantive reason the
-        # extra parameter is not worth carrying.
-        best_zi <- best$zi_prob_mean[[1]]
-        zi_clause <- if (is.finite(best_zi) && best_zi < 0.10) {
-          sprintf(" and its estimated zero-inflation probability is low (%.3f)", best_zi)
-        } else {
-          ""
-        }
         lines <- c(lines, sprintf(
-          paste0("%s is marginally lower by WAIC, but the difference is < 2 WAIC units%s;",
-                 " the configured %s spatial-month model is retained for parsimony."),
-          best_tag, zi_clause, cfg_tag))
+          "The %s and configured %s fits differ by %.2f WAIC units. This near tie provides little evidence for choosing between their likelihoods.",
+          best_tag, cfg_tag, abs(gap)))
       } else {
         lines <- c(lines, sprintf(
           paste("The configured %s model is not the best WAIC model (%s is lower by %.2f WAIC units);",
@@ -3566,68 +3580,35 @@ restore_prior_state <- function(state) {
 
 # The diagnostic and hotspot refits share the same named prior settings.
 prior_settings_variants <- function(settings, observed_daily_rate) {
-  list(
-    final_current = list(
-      settings = settings,
-      intercept_mean = log(observed_daily_rate),
-      intercept_prec = 1 / 2.5^2,
-      zi_mean = qlogis(0.05),
-      zi_prec = 1 / 1.5^2,
-      nb_mean = log(2),
-      nb_prec = 1 / 2^2,
-      note = "final selected NB priors: spatial SD prior, current range, broad log-size prior"
-    ),
-    wider_spatial_sd_1p5 = list(
-      settings = modifyList(settings, list(prior_sigma = c(1.50, 0.05))),
-      intercept_mean = log(observed_daily_rate),
-      intercept_prec = 1 / 2.5^2,
-      zi_mean = qlogis(0.05),
-      zi_prec = 1 / 1.5^2,
-      nb_mean = log(2),
-      nb_prec = 1 / 2^2,
-      note = "wider spatial SD prior for comparison"
-    ),
-    tighter_original_like = list(
-      settings = modifyList(settings, list(prior_sigma = c(0.85, 0.05))),
-      intercept_mean = 0,
-      intercept_prec = 0.01,
-      zi_mean = -1,
-      zi_prec = 0.2,
-      nb_mean = log(2),
-      nb_prec = 1 / 2^2,
-      note = "tighter original-like spatial SD and broad intercept priors"
-    ),
-    extra_wide_spatial_sd = list(
-      settings = modifyList(settings, list(prior_sigma = c(2.50, 0.05))),
-      intercept_mean = log(observed_daily_rate),
-      intercept_prec = 1 / 2.5^2,
-      zi_mean = qlogis(0.05),
-      zi_prec = 1 / 1.5^2,
-      nb_mean = log(2),
-      nb_prec = 1 / 2^2,
-      note = "extra-wide spatial SD prior, checks robustness beyond final prior"
-    ),
-    shorter_spatial_range = list(
-      settings = modifyList(settings, list(prior_range_m = c(2500, 0.5))),
-      intercept_mean = log(observed_daily_rate),
-      intercept_prec = 1 / 2.5^2,
-      zi_mean = qlogis(0.05),
-      zi_prec = 1 / 1.5^2,
-      nb_mean = log(2),
-      nb_prec = 1 / 2^2,
-      note = "shorter spatial-range prior median"
-    ),
-    wider_spatial_range = list(
-      settings = modifyList(settings, list(prior_range_m = c(10000, 0.5))),
-      intercept_mean = log(observed_daily_rate),
-      intercept_prec = 1 / 2.5^2,
-      zi_mean = qlogis(0.05),
-      zi_prec = 1 / 1.5^2,
-      nb_mean = log(2),
-      nb_prec = 1 / 2^2,
-      note = "wider spatial-range prior median"
-    )
+  current <- list(settings = settings, intercept_mean = log(observed_daily_rate),
+                  intercept_prec = PRIOR_INTERCEPT_PREC, zi_mean = PRIOR_ZI_LOGIT_MEAN,
+                  zi_prec = PRIOR_ZI_LOGIT_PREC, nb_mean = PRIOR_NB_LOGSIZE_MEAN,
+                  nb_prec = PRIOR_NB_LOGSIZE_PREC, note = "configured survey priors")
+  change <- function(parameter, multiplier, note) {
+    variant <- current
+    variant$settings[[parameter]][1L] <- settings[[parameter]][1L] * multiplier
+    variant$note <- note
+    variant
+  }
+  variants <- list(
+    final_current = current,
+    tighter_spatial_sd = change("prior_sigma", 0.5, "half the configured spatial SD threshold"),
+    wider_spatial_sd = change("prior_sigma", 2, "twice the configured spatial SD threshold")
   )
+  # Preserve the historical combined stress test separately from one-at-a-time changes.
+  legacy <- current
+  legacy$settings$prior_sigma <- c(0.85, 0.05)
+  legacy$intercept_mean <- 0
+  legacy$intercept_prec <- 0.01
+  legacy$zi_mean <- -1
+  legacy$zi_prec <- 0.2
+  legacy$note <- "historical combined spatial SD, intercept and zero-inflation priors"
+  variants$tighter_original_like <- legacy
+  if (is.null(settings$fix_range_m)) {
+    variants$shorter_spatial_range <- change("prior_range_m", 0.5, "half the configured range threshold")
+    variants$wider_spatial_range <- change("prior_range_m", 2, "twice the configured range threshold")
+  }
+  variants
 }
 
 with_prior_variant <- function(v, expression) {
@@ -3791,7 +3772,7 @@ sample_diagnostic_predictors <- function(obj, nsim) {
 
 # One fit and one projection per distinct model specification. Only compact
 # diagnostic summaries survive between variants. The same simulations are used
-# for each fit's published mean map and hotspot comparison.
+# for each fit's published median map and hotspot comparison.
 run_joint_survey_maps <- function(obj, settings, family, nsim, sensitivity = TRUE,
                                   seed = 2024L) {
   dat <- obj$model_dat
@@ -3886,7 +3867,8 @@ diag <- compute_diagnostics(
 )
 
 write_diagnostic_plots(diag, diag_fit_obj$camera_sf)
-temporal_diag <- temporal_autocorrelation_diagnostics(diag$model_dat)
+temporal_diag <- temporal_autocorrelation_diagnostics(diag$model_dat, draws = diag$obs_draws,
+                                                     replicated_counts = diag$replicated_counts)
 write_prior_posterior_plots(diag_fit_obj$fit, settings, family)
 write_month_coefficients(diag_fit_obj$fit, diag$model_dat, settings)
 write_model_hyperparameters(diag_fit_obj$fit)
@@ -3917,20 +3899,21 @@ cat(sprintf("\n[wolf] VALIDATION\n"))
 cat(sprintf("[wolf]   PPC method: %s\n", diag$ppc_method))
 cat(sprintf("[wolf]   Pearson dispersion, model rows: %.3f\n", diag$pearson_disp))
 cat(sprintf("[wolf]   Pearson dispersion, camera aggregates: %.3f\n", diag$pearson_disp_camera))
+cat(sprintf("[wolf]   model-row PPC failures: %s\n",
+            if (length(diag$row_ppc_failures)) paste(diag$row_ppc_failures, collapse = ", ") else "none"))
 cat(sprintf("[wolf]   PPC pass, camera total / zero / max: %s / %s / %s\n",
             isTRUE(diag$ppc_total_pass),
             isTRUE(diag$ppc_zero_pass),
             isTRUE(diag$ppc_max_pass)))
 cat(sprintf("[wolf]   residual Moran's I: %.3f (expected %.3f, two-sided p = %.3f)\n",
             diag$moran_I, diag$moran_expected, diag$moran_p))
-cat(sprintf("[wolf]   row PIT KS p: %.3g | camera PIT KS p: %.3g\n",
-            diag$ppc_pit_ks_row, diag$ppc_pit_ks_camera))
+cat(sprintf("[wolf]   descriptive within-sample PIT means, rows / cameras: %.3f / %.3f\n",
+            diag$pit_mean_row, diag$pit_mean_camera))
 if (!is.null(temporal_diag) && nrow(temporal_diag$lag_summary)) {
   lag1_console <- temporal_diag$lag_summary %>% filter(lag == 1L)
   if (nrow(lag1_console)) {
-    cat(sprintf("[wolf]   temporal lag-1 residual correlation: r = %.3f (p = %.3g, n pairs = %d)\n",
+    cat(sprintf("[wolf]   descriptive lag-1 residual correlation: r = %.3f (n pairs = %d)\n",
                 lag1_console$correlation[[1]],
-                lag1_console$p_value[[1]],
                 lag1_console$n_pairs[[1]]))
   }
 }
@@ -3968,7 +3951,7 @@ cat(sprintf("Key files are prefixed '%s_' (diagnostic files also carry the model
 cat("  _ORDERED_WORKFLOW.txt, _EXPLORATORY_REPORT.txt, _model_choice_report.txt\n")
 cat("  _validation_report.txt, _science_checks_summary.txt\n")
 cat("  _model_comparison.csv / .txt, _prior_sensitivity.csv / .txt, _mesh_sensitivity.csv / .txt\n")
-cat("  _final_predicted_events_per_100_days_{mean,sd,cv,q025,q975}.tif and _final_event_frequency_*.png\n")
+cat("  _final_predicted_events_per_100_days_{median,q025,q975,interval_width,relative_interval_width}.tif and _final_event_frequency_*.png\n")
 cat("  <model>_posterior_predictive_check.csv, <model>_temporal_autocorrelation_report.txt\n")
 cat("  _hyperparameters.csv, _month_coefficients.csv, _month_observed_summary.csv\n")
 cat("  _matched_spatial_block_cv_scores.csv, _hotspot_stability.tif, _hotspot_regions.csv and _run_manifest.csv\n")

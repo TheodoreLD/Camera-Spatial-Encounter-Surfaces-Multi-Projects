@@ -2,18 +2,18 @@ Mesh sensitivity:
   Purpose: check whether spatial hyperparameters and information criteria are stable under finer/coarser SPDE meshes.
   This is a diagnostic, not an automatic model-selection rule.
               model                 family spatial    note      dic    p_dic
- final_current_mesh zeroinflatednbinomial1    TRUE current 933.7737 45.72134
-   final_finer_mesh zeroinflatednbinomial1    TRUE   finer 933.5049 45.68556
- final_coarser_mesh zeroinflatednbinomial1    TRUE coarser 933.7286 45.66158
+ final_current_mesh zeroinflatednbinomial1    TRUE current 933.7802 45.69120
+   final_finer_mesh zeroinflatednbinomial1    TRUE   finer 933.6551 45.72096
+ final_coarser_mesh zeroinflatednbinomial1    TRUE coarser 933.6886 45.71086
      waic   p_waic marginal_loglik cpo_failure_rate zi_prob_mean nb_size_mean
- 933.6415 38.94563       -496.4972                0   0.06291380     3.296862
- 933.3287 38.87741       -496.3350                0   0.06294157     3.296480
- 933.5757 38.87402       -496.3048                0   0.06294767     3.289337
+ 933.6386 38.91231       -496.5028                0   0.06316805     3.299210
+ 933.4620 38.89351       -496.3696                0   0.06299281     3.298878
+ 933.5172 38.89914       -496.3350                0   0.06277318     3.286290
  spatial_range_mean_m spatial_sd_mean mesh_vertices mesh_cutoff_m
-             4174.731       0.9605509         19099           200
-             4068.988       0.9585849         35378           140
-             4064.998       0.9389343         10022           290
+             4178.746       0.9609441         19099           200
+             4091.630       0.9600027         38957           140
+             4078.800       0.9395881          9188           290
  mesh_max_edge_inner_m mesh_max_edge_outer_m delta_waic
-                   400                  3000  0.3128032
-                   280                  2100  0.0000000
-                   580                  4350  0.2469966
+                   400                  3000 0.17666874
+                   280                  2100 0.00000000
+                   580                  4350 0.05528282
