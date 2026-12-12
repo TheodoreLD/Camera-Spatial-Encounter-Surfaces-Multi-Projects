@@ -2,40 +2,48 @@ Survey: Road-camera March 2024 human-activity survey (spatial-only)
 Final model: poisson_spatial (family = poisson)
 Run profile: final
 Joint posterior PPC simulations: 1500
-Cameras: 60 | model rows: 116 | positive rows: 115 | events: 2805 | effort: 1783.4 camera-days | observed mean 157.281 /100
+Cameras: 60 | model rows: 116 | positive rows: 106 | events: 2775 | effort: 1783.6 camera-days | observed mean 155.588 /100
 
 Validation:
   PPC method: joint_posterior
-  Pearson dispersion, model rows: 0.580
-  Pearson dispersion, camera aggregates: 0.069
+  Pearson dispersion, model rows: 0.489
+  Pearson dispersion, camera aggregates: 0.077
+  Model-row PPC total events / zero fraction / max count pass: TRUE / TRUE / TRUE
   Camera-level PPC total events pass: TRUE
   Camera-level PPC zero fraction pass: TRUE
   Camera-level PPC max count pass: TRUE
-  Residual Moran's I: -0.027; expected -0.017; two-sided p = 0.603
+  Residual Moran's I: -0.027; expected -0.017; two-sided p = 0.569
   Residual Moran pass: TRUE
-  Row PIT KS p: 0.1651
-  Camera PIT KS p: 2.517e-11
+  Descriptive within-sample PIT means, rows / cameras: 0.485 / 0.474.
+  The observations used for these PITs also informed the fitted field and coefficients.
   Passes required checks: TRUE
 
 Matched spatial block cross-validation (spatial / nonspatial):
-  Row mean log predictive density: -4.026 / -20.075
-  Row RMSE count: 51.207 / 50.092
-  Row RMSE rate /100: 217.316 / 211.855
-  Row 90% predictive coverage: 0.905 / 0.345
-  Camera RMSE count: 74.872 / 72.971
-  Camera RMSE rate /100: 262.211 / 256.452
-  Camera 90% predictive coverage: 0.883 / 0.233
-  The matched score CSV contains per-fold scores and Monte Carlo diagnostics.
+  Row mean log predictive density: -3.953 / -20.429
+  Row RMSE count: 52.462 / 50.399
+  Row RMSE rate /100: 222.427 / 212.882
+  Row 90% predictive coverage: 0.922 / 0.319
+  Camera RMSE count: 76.303 / 73.441
+  Camera RMSE rate /100: 268.026 / 257.662
+  Camera 90% predictive coverage: 0.867 / 0.217
+  Row density estimates with effective draws below 10: 1.000 / 2.000
+  Camera joint density estimates with effective draws below 10: 2.000 / 3.000
+  Count and rate RMSE use posterior medians of latent expected counts over each held-out exposure.
+  Ranking pairs and top-quarter membership are formed within each training fit. The score CSV lists the fold results.
+  Low effective draw counts flag unstable density estimates. Check larger independent draws before interpreting small log-score differences.
+  Across training-selected upper-decile maps, 29 of 60 held-out cameras fell inside a training footprint and 0 fell in its upper decile.
+  Training-hotspot and background counts and effort appear in the training_hotspot_validation CSV.
 
 Temporal residual autocorrelation diagnostics:
   Single-month survey with a spatial field and intercept.
-  Within-camera lag-1 residual correlation: r = -0.714, p = 6.289e-10, n pairs = 56, median gap = 6.4 days
-  Date-ordered mean residual ACF, lag 1: 0.431
+  Descriptive within-camera lag-1 residual correlation: r = -0.651, n pairs = 56, median gap = 6.4 days
+  Lag-1 posterior predictive two-sided tail area: 0.748 (1500 paired draws).
+  Date-ordered mean residual ACF, lag 1: 0.435
 
 Priors:
   Field range: PC prior, P(range < 2500 m) = 0.50
   Field marginal SD: PC prior, P(SD > 2.00) = 0.05
-  Intercept: Gaussian(mean = 0.453, prec = 0.160), SD 2.5 on log scale
+  Intercept: Gaussian(mean = 0.442, prec = 0.160), SD 2.5 on log scale
   Month log-rate ratios: Gaussian(0, prec = 1), SD 1.0
 
 Temporal structure:
