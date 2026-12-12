@@ -1,18 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software or its outputs, please cite it as below."
-title: "Bayesian Spatial Encounter-Surface Models for 2023-2024 Wolf Camera-Trap Detections"
-abstract: >-
-  Reproducible R/INLA-SPDE workflow that models the spatial pattern of wolf
-  relative encounter frequency from 2023-2024 camera-trap detections. Three
-  camera-specific Bayesian count models (road-camera 2023 negative-binomial,
-  road-camera 2024 zero-inflated negative-binomial, forest-camera 2024
-  negative-binomial) share a single analysis library and produce
-  effort-weighted encounter-frequency surfaces for the sampled months with matching
-  diagnostics, model comparison, and sensitivity analyses. The same pipeline
-  additionally produces two human-activity companion surfaces (people and
-  vehicles) on the road-camera surveys as a relative human-disturbance index,
-  and two single-month (March 2024) spatial-only surfaces for wolf and human
-  activity.
+title: "Wolf and Human Activity at Camera Traps, 2023–2024"
 type: software
 authors:
   - family-names: Lefebvre
@@ -30,5 +18,3 @@ keywords:
 license: CC-BY-4.0
 repository-code: "https://github.com/TheodoreLD/Camera-Spatial-Encounter-Surfaces-Multi-Projects"
 url: "https://github.com/TheodoreLD/Camera-Spatial-Encounter-Surfaces-Multi-Projects"
-version: "1.1.0"
-date-released: "2026-08-04"

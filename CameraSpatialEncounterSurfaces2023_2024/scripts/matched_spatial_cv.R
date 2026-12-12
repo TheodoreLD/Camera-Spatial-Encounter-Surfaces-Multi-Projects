@@ -1,11 +1,36 @@
 # Paired spatial-block validation of the mapped model and its no-field baseline.
 # The shared library supplies the data, model priors and likelihood helpers.
 
-cv_top_quarter <- function(x) {
+cv_top_weights <- function(x, k) {
   # Fractional membership preserves the top-k size without arbitrary tie breaks.
-  k <- ceiling(length(x) / 4)
   cutoff <- sort(x, decreasing = TRUE)[k]
   as.numeric(x > cutoff) + (x == cutoff) * (k - sum(x > cutoff)) / sum(x == cutoff)
+}
+
+cv_top_quarter <- function(x) cv_top_weights(x, ceiling(length(x) / 4))
+
+cv_nearest_training_distance <- function(locations, block) {
+  # Distances in projected metres. Every camera in the held-out block is excluded.
+  distances <- as.matrix(stats::dist(locations))
+  distances[outer(block, block, "==")] <- Inf
+  nearest <- matrixStats::rowMins(distances)
+  if (any(!is.finite(nearest))) stop("A held-out camera has no valid training location.")
+  nearest
+}
+
+cv_camera_error_scores <- function(cameras) {
+  error <- abs(cameras$rate_pred - cameras$rate_obs)
+  # Summarise the contribution of the three highest observed rates to squared
+  # error within this scoring set. All cameras remain in the primary scores.
+  top <- cv_top_weights(signif(cameras$rate_obs, 12), min(3L, nrow(cameras)))
+  sse <- sum(error^2)
+  scores <- c(mae_rate_per100 = mean(error),
+              median_absolute_error_rate_per100 = median(error),
+              rate_sse_share_top3_observed = if (sse > 0) sum(top * error^2) / sse else 0)
+  # Archived camera predictions can be scored without their training coordinates.
+  if (is.null(cameras$nearest_training_m)) return(scores)
+  c(scores, median_nearest_training_distance_m = median(cameras$nearest_training_m),
+    min_nearest_training_distance_m = min(cameras$nearest_training_m))
 }
 
 cv_rank_scores <- function(cameras) {
@@ -49,7 +74,7 @@ cv_scores <- function(rows, cameras) {
   row_scores <- c(mean_log_predictive_density = mean(rows$lpd), score(rows),
                   min_predictive_density_effective_draws = min(rows$lpd_ess),
                   n_predictive_density_ess_below_10 = sum(rows$lpd_ess < 10))
-  camera_scores <- c(score(cameras), cv_rank_scores(cameras),
+  camera_scores <- c(score(cameras), cv_rank_scores(cameras), cv_camera_error_scores(cameras),
                      mean_joint_log_predictive_density = mean(cameras$joint_lpd),
                      min_joint_predictive_density_effective_draws = min(cameras$lpd_ess),
                      n_joint_predictive_density_ess_below_10 = sum(cameras$lpd_ess < 10))
@@ -370,6 +395,7 @@ matched_spatial_block_cv <- function(model_dat, settings, family, K = CV_K,
   restore_rng <- joint_rate_local_seed(seed)
   on.exit(restore_rng(), add = TRUE)
   block <- kmeans(standardized, centers = K, nstart = 20)$cluster
+  nearest <- cv_nearest_training_distance(locations, block)
   row_block <- block[match(dat$plotID, sites$plotID)]
   if (anyNA(row_block)) stop("Camera missing from spatial fold assignments.")
 
@@ -400,6 +426,7 @@ matched_spatial_block_cv <- function(model_dat, settings, family, K = CV_K,
     folds <- results[[model]]
     rows <- do.call(rbind, lapply(folds, "[[", "row"))
     cameras <- do.call(rbind, lapply(folds, "[[", "camera"))
+    cameras$nearest_training_m <- nearest[match(cameras$plotID, sites$plotID)]
     scores[[model]] <- do.call(rbind, lapply(c(0L, seq_len(K)), function(f) {
       pick <- function(tab) if (f == 0L) tab else tab[tab$fold == f, , drop = FALSE]
       r <- pick(rows)

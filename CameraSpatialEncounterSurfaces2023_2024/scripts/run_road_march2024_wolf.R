@@ -8,10 +8,7 @@
 # Matched geographic folds compare performance with an intercept-only model.
 # The hotspot tables test persistence across priors and meshes.
 #
-# Input data: deployments_march2024.csv and observations_march2024.csv -- the
-# March 2024 slice of the full multi-year camera-trap dataset (deployments
-# clipped to the March window; distinct wolf events with eventStart in March
-# 2024). See data/README.md.
+# Prepare the March inputs with scripts/prepare_march_2024.R from the spring session.
 #
 # Usage:
 #   Rscript scripts/run_road_march2024_wolf.R

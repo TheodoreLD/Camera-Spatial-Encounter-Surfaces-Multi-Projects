@@ -171,6 +171,8 @@ RUN_SPATIAL_CV <- RUN_PROFILE != "quick"
 CV_K <- switch(RUN_PROFILE, quick = 3L, balanced = 4L, final = 5L)
 
 # Diagnostics.
+HOTSPOT_RANK_FRACTION <- 0.10
+HOTSPOT_PROBABILITY_CUT <- 0.90
 MORAN_ALPHA <- 0.05
 MORAN_NPERM <- switch(RUN_PROFILE, quick = 199L, balanced = 499L, final = 999L)
 
@@ -2992,7 +2994,12 @@ write_manifest <- function(model_dat, diag, cv) {
     map_seed = 2024L,
     matched_cv_seed = if (!is.null(cv)) 1729L else NA_integer_,
     matched_cv_draws_per_fold = if (!is.null(cv)) CV_NSIM else NA_integer_,
-    hotspot_sensitivity_run = RUN_PRIOR_SENSITIVITY && RUN_MESH_SENSITIVITY
+    hotspot_sensitivity_run = RUN_PRIOR_SENSITIVITY && RUN_MESH_SENSITIVITY,
+    moran_I = diag$moran_I,
+    moran_p = diag$moran_p,
+    moran_alpha = MORAN_ALPHA,
+    hotspot_rank_fraction = HOTSPOT_RANK_FRACTION,
+    hotspot_probability_cut = HOTSPOT_PROBABILITY_CUT
   )
   readr::write_csv(manifest, path_out(paste0(SURVEY_PREFIX, "_run_manifest.csv")))
   invisible(manifest)
@@ -3804,7 +3811,9 @@ run_joint_survey_maps <- function(obj, settings, family, nsim, sensitivity = TRU
                             sample_batch = hotspot_draw_batch(result$spde_obj$mesh))
     }
     run_hotspot_stability(dat, settings, family, prediction$pred_sf, obj, nsim, seed,
-                          baseline, prediction$summary, get_variant_summary = project_variant)
+                          baseline, prediction$summary, get_variant_summary = project_variant,
+                          rank_fraction = HOTSPOT_RANK_FRACTION,
+                          probability_cut = HOTSPOT_PROBABILITY_CUT)
   }
   list(prediction = prediction, fit_summaries = metrics)
 }

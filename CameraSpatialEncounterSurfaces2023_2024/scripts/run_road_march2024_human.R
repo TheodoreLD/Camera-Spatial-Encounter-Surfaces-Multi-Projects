@@ -8,9 +8,7 @@
 # workflow compares spatial and nonspatial predictions on matched folds and
 # tests hotspot stability across priors and meshes.
 #
-# Input data: deployments_march2024.csv (shared with the wolf March runner) and
-# observations_humanmarch2024.csv -- the March 2024 human/vehicle events from the
-# full multi-year camera-trap dataset. See data/README.md.
+# Prepare the March inputs with scripts/prepare_march_2024.R from the spring session.
 #
 # Usage:
 #   Rscript scripts/run_road_march2024_human.R

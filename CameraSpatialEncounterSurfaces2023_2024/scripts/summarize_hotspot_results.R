@@ -124,7 +124,7 @@ comparison_checks <- function(scores, manifest) {
   metrics <- list(model_row = c("mean_log_predictive_density", "rmse_count", "rmse_rate_per100",
                                 "coverage_90", "mean_interval_width_90_count", "mean_interval_score_90_count",
                                 "min_predictive_density_effective_draws", "n_predictive_density_ess_below_10"),
-                  camera = c("rmse_count", "rmse_rate_per100", "coverage_90",
+                  camera = c("rmse_count", "rmse_rate_per100", "mae_rate_per100", "coverage_90",
                              "mean_interval_width_90_count", "mean_interval_score_90_count",
                              "spearman_rate", "top_quarter_precision", "top_quarter_chance_precision",
                              "mean_joint_log_predictive_density", "min_joint_predictive_density_effective_draws",
@@ -153,6 +153,12 @@ comparison_checks <- function(scores, manifest) {
   }
   sign_string <- function(x) paste0(ifelse(x > 0, "+", ifelse(x < 0, "-", "0")), collapse = "")
   data.frame(folds = length(folds),
+    camera_rmse_rate_per100_spatial = score("spatial", "camera", "rmse_rate_per100"),
+    camera_rmse_rate_per100_nonspatial = score("nonspatial", "camera", "rmse_rate_per100"),
+    camera_mae_rate_per100_spatial = score("spatial", "camera", "mae_rate_per100"),
+    camera_mae_rate_per100_nonspatial = score("nonspatial", "camera", "mae_rate_per100"),
+    row_mean_lpd_spatial = score("spatial", "model_row", "mean_log_predictive_density"),
+    row_mean_lpd_nonspatial = score("nonspatial", "model_row", "mean_log_predictive_density"),
     delta_camera_rmse_rate_per100 = diff("camera", "rmse_rate_per100"),
     fold_signs_delta_camera_rmse = sign_string(diff("camera", "rmse_rate_per100", folds)),
     delta_row_mean_lpd = diff("model_row", "mean_log_predictive_density"),
@@ -172,16 +178,33 @@ comparison_checks <- function(scores, manifest) {
     camera_coverage90_nonspatial = score("nonspatial", "camera", "coverage_90"))
 }
 
-recorded_diagnostics <- function(path, manifest_ok) {
-  lines <- trimws(readLines(path, warn = FALSE))
-  gate <- grep("^Passes required checks:", lines, value = TRUE)
-  expect(is.logical(manifest_ok) && length(manifest_ok) == 1L && !is.na(manifest_ok) &&
-           identical(gate, paste("Passes required checks:", manifest_ok)),
-         "Fitted-model diagnostic gate differs between the manifest and validation report.")
-  limitation <- grep("^Stated limitation: .+", lines, value = TRUE)
-  expect(length(limitation) == as.integer(!manifest_ok),
-         "The failed diagnostic gate must have its recorded limitation.")
-  if (length(limitation)) limitation else ""
+diagnostic_checks <- function(manifest, ppc, temporal) {
+  stats <- c("total_events", "zero_fraction", "max_count")
+  rows <- ppc[ppc$level == "model_row", ]
+  cameras <- ppc[ppc$level == "camera", ]
+  expect(nrow(ppc) == 6L && setequal(rows$stat, stats) && setequal(cameras$stat, stats) &&
+           all(ppc$pass == (ppc$observed >= ppc$sim_q025 & ppc$observed <= ppc$sim_q975)),
+         "Incomplete or inconsistent posterior predictive checks.")
+  expect(is.finite(manifest$moran_I) && is.finite(manifest$moran_p) &&
+           manifest$moran_p >= 0 && manifest$moran_p <= 1 && manifest$moran_alpha == 0.05,
+         "Invalid Moran statistic, permutation probability or test threshold.")
+  moran_ok <- manifest$moran_p >= manifest$moran_alpha
+  expect(identical(all(rows$pass), manifest$row_ppc_ok) &&
+           identical(all(ppc$pass) && moran_ok, manifest$diagnostics_ok),
+         "The diagnostic result disagrees with the row, camera or spatial checks.")
+  # Lag diagnostics are reported separately from the PPC and Moran gate.
+  lag1 <- temporal[temporal$lag == 1, ]
+  expect(nrow(lag1) == 1L && lag1$usable_draws > 0 && lag1$usable_draws <= manifest$map_draws &&
+           lag1$predictive_tail_area >= 0 && lag1$predictive_tail_area <= 1,
+         "Missing or invalid lag-one posterior predictive result.")
+  zeros <- rows[rows$stat == "zero_fraction", ]
+  data.frame(diagnostics_ok = manifest$diagnostics_ok, row_ppc_ok = all(rows$pass),
+             camera_ppc_ok = all(cameras$pass), row_zero_fraction_observed = zeros$observed,
+             row_zero_fraction_predicted_median = zeros$sim_median,
+             row_zero_fraction_q025 = zeros$sim_q025, row_zero_fraction_q975 = zeros$sim_q975,
+             moran_I = manifest$moran_I, moran_p = manifest$moran_p, moran_ok = moran_ok,
+             lag1_residual_correlation = lag1$correlation,
+             lag1_predictive_tail_area = lag1$predictive_tail_area)
 }
 
 summarize_survey <- function(s, root) {
@@ -198,13 +221,10 @@ summarize_survey <- function(s, root) {
            identical(manifest$diagnostic_gate, "model_row_and_camera_PPC_plus_residual_Moran"),
          "Input audit or diagnostic definition disagrees with the manifest.")
   ppc <- tab(paste0(manifest$model, "_posterior_predictive_check.csv"))
-  expect(identical(all(ppc$pass[ppc$level == "model_row"]), manifest$row_ppc_ok) &&
-           (!isTRUE(manifest$diagnostics_ok) || all(ppc$pass)),
-         "The diagnostic result disagrees with the deployment-row or camera checks.")
-  limitation <- recorded_diagnostics(file("validation_report.txt"), manifest$diagnostics_ok)
-  methods <- readLines(file("hotspot_methods.txt"), warn = FALSE)
-  expect(any(grepl("upper 10.0%", methods, fixed = TRUE)) &&
-           any(grepl("at least 0.900", methods, fixed = TRUE)),
+  temporal <- tab(paste0(manifest$model, "_temporal_within_camera_lag_correlation.csv"))
+  diagnostics <- diagnostic_checks(manifest, ppc, temporal)
+  expect(isTRUE(manifest$hotspot_sensitivity_run) && manifest$hotspot_rank_fraction == 0.10 &&
+           manifest$hotspot_probability_cut == 0.90,
          "Cannot confirm the published rank and probability thresholds.")
   scenarios <- tab("hotspot_scenarios.csv")
   regions <- tab("hotspot_regions.csv")
@@ -245,8 +265,7 @@ summarize_survey <- function(s, root) {
     events = manifest$events, effort_days = manifest$effort_days,
     setup_only_events_excluded = audit$setup_only_events_excluded,
     outside_effort_events_excluded = audit$outside_effort_events_excluded,
-    diagnostics_ok = manifest$diagnostics_ok, stated_limitation = limitation,
-    validation_report = paste0(s$directory, "/", s$prefix, "_validation_report.txt"),
+    diagnostics,
     heldout_in_training_domain = total$n_in_training_domain,
     heldout_in_training_hotspot = total$n_in_training_hotspot,
     heldout_hotspot_rate_per100 = total$hotspot_rate_per100,
@@ -354,99 +373,18 @@ write_cross_survey_report <- function(root = "results") {
       stop(s$directory, " / ", conditionMessage(e), call. = FALSE)
     })
   }))
-  fmt <- function(x, digits = 2L) ifelse(is.na(x), "undefined", formatC(x, format = "f", digits = digits))
-  signed <- function(x) ifelse(x > 0, paste0("+", fmt(x, 3)), fmt(x, 3))
-  pair <- function(a, b) paste(fmt(a), fmt(b), sep = " / ")
-  uncertainty_rows <- sprintf("| %s | %s | %s |", d$label, fmt(d$median_relative_interval_width, 3),
-                              fmt(d$median_absolute_interval_width, 2))
-  source_link <- function(i, title, suffix) sprintf("[%s](%s/%s_%s)", title, d$directory[i], d$prefix[i], suffix)
-  failed <- which(!d$diagnostics_ok)
-  gate_lines <- if (length(failed)) {
-    c(sprintf("The fitted model failed its required checks in %d of %d surveys.", length(failed), nrow(d)), "",
-      sprintf("- **%s**. %s [Validation report](%s)", d$label[failed], d$stated_limitation[failed],
-              d$validation_report[failed]))
-  } else sprintf("The fitted models passed their required checks in all %d surveys.", nrow(d))
-  all_support_rows <- sprintf("| %s | %d | %d | %d | %d | %s |", d$label, d$all_core_heldout_cameras,
-                             d$all_core_spatial_lower_abs_rate_error, d$all_core_nonspatial_lower_abs_rate_error,
-                             d$all_core_tied_abs_rate_error,
-                             ifelse(nzchar(d$core_ids_with_spatial_win), d$core_ids_with_spatial_win, "none"))
-  core_rows <- support_rows <- skill_rows <- links <- character(nrow(d))
-  for (i in seq_len(nrow(d))) {
-    x <- d[i, ]
-    largest <- if (x$common_core_regions) sprintf("C%d/R%d (%s)", x$largest_core_id, x$largest_reference_id,
-                                                  fmt(x$largest_core_area_km2, 3)) else "none"
-    prominent <- if (nzchar(x$cores_at_least_10pct_of_core_area)) x$cores_at_least_10pct_of_core_area else "none"
-    core_rows[i] <- sprintf("| %s | %d | %d | %s | %s%% | %s | %s |", x$label, x$unique_scenarios,
-                            x$common_core_regions, fmt(x$common_core_area_km2, 3),
-                            fmt(100 * x$fraction_reference_retained, 1), largest, prominent)
-    support_rows[i] <- if (x$common_core_regions) {
-      sprintf("| %s | C%d/R%d | %d | %d | %d | %d |", x$label, x$largest_core_id, x$largest_reference_id,
-              x$largest_core_heldout_cameras, x$largest_core_spatial_lower_abs_rate_error,
-              x$largest_core_nonspatial_lower_abs_rate_error, x$largest_core_tied_abs_rate_error)
-    } else sprintf("| %s | No core | | | | |", x$label)
-    skill_rows[i] <- sprintf("| %s | %s (%s) | %s (%s) | %s | %s | %s |", x$label,
-                            signed(x$delta_camera_rmse_rate_per100), x$fold_signs_delta_camera_rmse,
-                            signed(x$delta_row_mean_lpd), x$fold_signs_delta_row_lpd,
-                            pair(x$spearman_spatial, x$spearman_nonspatial),
-                            pair(x$top_quarter_precision_spatial, x$top_quarter_precision_nonspatial),
-                            pair(x$min_row_density_draw_ess_spatial, x$min_row_density_draw_ess_nonspatial))
-    links[i] <- paste0("| ", x$label, " | ", source_link(i, "Region IDs, centroids and areas", "hotspot_regions.csv"),
-                       " | ", source_link(i, "Scenario overlap", "hotspot_scenarios.csv"), " | ",
-                       source_link(i, "Matched scores", "matched_spatial_block_cv_scores.csv"), " | ",
-                       source_link(i, "GIS regions", "hotspot_stability.tif"), " |")
-  }
-  training_rows <- sprintf("| %s | %d / %d | %d | %s | %s |", d$label,
-                           d$heldout_in_training_domain, d$n_cameras, d$heldout_in_training_hotspot,
-                           fmt(d$heldout_hotspot_rate_per100), fmt(d$heldout_background_rate_per100))
-  doc <- c("# Hotspot stability and held-out camera predictions", "",
-    sprintf("Common-core regions were found in %d of seven surveys. The spatial model had lower held-out camera rate RMSE in %d surveys and higher average held-out row log predictive density in %d. Both comparisons favored the spatial model in %d.",
-            sum(d$common_core_regions > 0), sum(d$delta_camera_rmse_rate_per100 < 0),
-            sum(d$delta_row_mean_lpd > 0), sum(d$delta_camera_rmse_rate_per100 < 0 & d$delta_row_mean_lpd > 0)),
-    "", "## Fitted-model diagnostic checks", "", gate_lines, "",
-    "## Uncertainty in the expected encounter rate", "",
-    "Each valid cell contributes equally. Absolute width is the difference between the pointwise 97.5th and 2.5th percentiles of the expected rate per 100 camera-days. Relative width divides that difference by the cell median.", "",
-    "| Survey | Median relative interval width | Median absolute interval width (events/100 camera-days) |", "|---|---:|---:|", uncertainty_rows, "",
-    "## Regions that persist across model settings", "",
-    "A core cell stays in the upper decile of posterior median encounter rates and clears the 0.90 probability threshold against the nonspatial baseline in every distinct prior or mesh fit. The threshold uses a one-sided 95% Wilson lower bound for Monte Carlo sampling error. Cells sharing an edge form a region. Retained area is the percentage of the reference fit's upper-decile area in the common core.", "",
-    "![Seven north-up survey maps showing the reference upper decile and persistent common cores](hotspot_overview.png)", "",
-    "Orange and blue together show the reference model's upper decile. Blue cells also qualify in every sensitivity fit. A fixed-size ring locates the largest core's centroid, which can fall outside an irregular component. Use the blue raster cells to read the extent. Each panel has its own distance scale.", "",
-    "| Survey | Distinct fits | Core regions | Core area (km\u00b2) | Reference area retained | Largest core / reference (km\u00b2) | Cores with \u226510% of total core area |",
-    "|---|---:|---:|---:|---:|---|---|", core_rows, "",
-    "C denotes a core component and R its parent reference region. The 10% display cutoff is relative to each survey's total common-core area. All components contribute to the totals and appear in the linked region tables.", "",
-    "## Camera support inside common cores", "",
-    "Each camera contributes once to the totals across all cores in its survey. A spatial win means that the spatial model predicted the observed camera rate more closely than the nonspatial model in the matched held-out fold. The IDs identify cores with at least one such camera.", "",
-    "| Survey | Cameras across all cores | Spatial closer | Nonspatial closer | Tied | Core IDs with a spatial win |",
-    "|---|---:|---:|---:|---:|---|", all_support_rows, "",
-    "### Largest core in each survey", "",
-    sprintf("A held-out camera fell inside the largest core in %d of the %d surveys with a surviving core. Each comparison uses the camera\u0027s recorded effort.",
-            sum(d$largest_core_heldout_cameras > 0, na.rm = TRUE), sum(d$common_core_regions > 0)), "",
-    "| Survey | Largest core / reference | Held-out cameras inside | Spatial closer | Nonspatial closer | Tied |",
-    "|---|---|---:|---:|---:|---:|", support_rows, "",
-    "The full survey data determined the core boundaries, including observations from these cameras. The counts describe local agreement after selecting the regions. Independent confirmation of a hotspot would require locations or data held out of region selection. Zero cameras means that direct local agreement could not be assessed. Counts for every core appear in the survey region tables.", "",
-    "## Hotspots selected using training cameras", "",
-    "Each fold selects the upper decile of its training-fit median rate over the buffered training-camera footprint. Held-out cameras inside this footprint provide the observed rates below, pooled by active camera-days. A missing rate means zero exposure in that group. The full-data sensitivity core and its camera counts above describe a separate analysis.", "",
-    "| Survey | Held-out cameras in training footprint / all | Cameras in training hotspot | Hotspot events/100 days | Background events/100 days |",
-    "|---|---:|---:|---:|---:|", training_rows, "",
-    "## Predictions at held-out cameras", "",
-    "Each difference is spatial minus nonspatial on the same geographic folds. A negative camera rate RMSE difference favors the spatial model (events per 100 camera-days). A positive row log predictive density difference favors the spatial model. Parentheses give the difference signs in fold order. Paired values show spatial / nonspatial.", "",
-    "| Survey | \u0394 camera rate RMSE (fold signs) | \u0394 mean row log density (fold signs) | Within-fold camera Spearman | Within-fold top-quarter precision | Minimum row density effective draws |",
-    "|---|---:|---:|---:|---:|---:|", skill_rows, "",
-    "Rank correlation and top-quarter precision compare cameras scored by the same training fit. Spearman correlation is averaged over evaluable folds with weights proportional to camera count. Top-quarter precision combines hits across the within-fold top quarters. Precision is the fraction of predicted top-quarter cameras in the observed top quarter, with fractional weight for ties. A constant predicted rank has undefined correlation. The minimum effective draw count measures concentration of a held-out row's predictive density among posterior draws. A value near one signals that the most extreme row's score depends on very few draws. The pooled log score then warrants a larger-draw tail check.", "",
-    "Model sensitivity and predictive skill answer different questions. A core records agreement across the fitted specifications. Held-out scores describe predictions across sampled cameras and cannot establish the true rate at each core cell. The compact CSV also gives absolute areas, the area cutoff in km\u00b2, chance precision and predictive interval coverage. [Cross-survey CSV](hotspot_results_summary.csv) \u00b7 [Methods](../README.md)", "",
-    "## Survey evidence", "", "| Survey | Regions | Model settings | Predictive skill | Map |", "|---|---|---|---|---|", links)
-  targets <- file.path(root, c("HOTSPOT_RESULTS.md", "hotspot_results_summary.csv", "hotspot_overview.png"))
+  targets <- file.path(root, c("hotspot_results_summary.csv", "hotspot_overview.png"))
   staged <- vapply(targets, function(x) tempfile(tmpdir = root), character(1))
   backups <- vapply(targets, function(x) tempfile(tmpdir = root), character(1))
   on.exit(unlink(c(staged, backups)), add = TRUE)
-  writeLines(enc2utf8(doc), staged[1], useBytes = TRUE)
-  utils::write.csv(d, staged[2], row.names = FALSE, na = "")
-  write_hotspot_overview(d, root, staged[3])
+  utils::write.csv(d, staged[1], row.names = FALSE, na = "")
+  write_hotspot_overview(d, root, staged[2])
   existed <- file.exists(targets)
-  if (any(existed)) expect(all(file.copy(targets[existed], backups[existed])), "Could not back up previous report.")
+  if (any(existed)) expect(all(file.copy(targets[existed], backups[existed])), "Could not back up previous summary files.")
   if (!all(file.copy(staged, targets, overwrite = TRUE))) {
     if (any(existed)) file.copy(backups[existed], targets[existed], overwrite = TRUE)
     unlink(targets[!existed])
-    stop("Unable to replace all cross-survey report files.")
+    stop("Unable to replace both cross-survey outputs.")
   }
   invisible(d)
 }

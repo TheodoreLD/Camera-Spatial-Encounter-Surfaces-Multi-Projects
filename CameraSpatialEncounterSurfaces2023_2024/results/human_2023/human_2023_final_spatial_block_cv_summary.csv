@@ -1,8 +1,0 @@
-level,metric,value
-model_row,mean_log_predictive_density,-3.5358019231297013
-model_row,rmse_count,33.710913765022674
-model_row,rmse_rate_per100,265.49468042189466
-model_row,coverage_90,0.8959183673469387
-camera,rmse_count,214.08587862629247
-camera,rmse_rate_per100,259.09668870746
-camera,coverage_90,0.8
