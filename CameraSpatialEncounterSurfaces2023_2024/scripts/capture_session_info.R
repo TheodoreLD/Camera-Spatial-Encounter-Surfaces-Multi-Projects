@@ -58,5 +58,5 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 
 lines <- c(lines, "sessionInfo():", utils::capture.output(print(sessionInfo())))
 
-writeLines(lines, out_file)
+writeLines(trimws(lines, which = "right"), out_file)
 cat(sprintf("Session info written to %s\n", out_file))
