@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # The zero-inflated negative-binomial model includes calendar month and a
 # spatial field. Each survey-period rate draw includes the corresponding
-# structural-zero probability. The workflow maps the mean, SD, CV and 95%
+# structural-zero probability. The workflow maps the median, interval widths and 95%
 # credible limits, compares spatial and nonspatial fits on matched folds and
 # tests hotspot stability across priors and meshes.
 #

@@ -1,6 +1,6 @@
-Common grid: 36445 cells, 7 distinct model specifications. Repeated settings count once.
+Common grid: 36445 cells, 8 distinct model specifications. Repeated settings count once.
 Region centroids are grid-cell-centre averages in EPSG:32634, in metres; each cell covers 0.022500 square km.
-For each fit the upper 10.0% of grid-cell posterior mean rates are candidates (ties at the cutoff included).
+For each fit the upper 10.0% of grid-cell posterior median rates are candidates (ties at the cutoff included).
 Baseline is a separately fitted full-survey intercept and observed-month model with the reference likelihood, reference priors and survey effort weights.
 Nonspatial rate per 100 camera-days: mean 13.4837, median 13.4398, 95% credible interval 11.3040 to 15.8586.
 Probability is a descriptive product-of-posteriors comparison using independent draws from two models fitted to the same observations. Predictive skill is evaluated separately in held-out spatial blocks.

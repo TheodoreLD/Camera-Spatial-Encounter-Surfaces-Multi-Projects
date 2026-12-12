@@ -2,14 +2,14 @@ Model comparison:
   Purpose: compare spatial Poisson, NB, and ZINB month models to check whether overdispersion or zero inflation is needed.
   Lower WAIC/DIC is better, but spatial block CV and PPC diagnostics should be given more weight than information criteria alone.
                  model                 family spatial note      dic    p_dic
-    zinb_spatial_month zeroinflatednbinomial1    TRUE <NA> 933.7730 45.72021
-      nb_spatial_month              nbinomial    TRUE <NA> 938.9964 44.68799
- poisson_spatial_month                poisson    TRUE <NA> 968.5990 50.69357
+    zinb_spatial_month zeroinflatednbinomial1    TRUE <NA> 933.7797 45.69091
+      nb_spatial_month              nbinomial    TRUE <NA> 939.0039 44.66820
+ poisson_spatial_month                poisson    TRUE <NA> 968.5989 50.69355
      waic   p_waic marginal_loglik cpo_failure_rate zi_prob_mean nb_size_mean
- 933.6412 38.94495       -496.4971        0.0000000   0.06291163     3.296642
- 937.3072 36.92353       -496.0445        0.0000000           NA     2.223564
- 997.3000 67.63002       -518.7707        0.3488372           NA           NA
+ 933.6387 38.91255       -496.5027        0.0000000   0.06316654     3.299120
+ 937.3215 36.91290       -496.0450        0.0000000           NA     2.224022
+ 997.3000 67.63006       -518.7707        0.3488372           NA           NA
  spatial_range_mean_m spatial_sd_mean mesh_vertices delta_waic delta_dic
-             4174.682       0.9605547         19099   0.000000  0.000000
-             4212.204       0.9544687         19099   3.666033  5.223315
-             4197.311       0.9791482         19099  63.658806 34.825908
+             4178.776       0.9609540         19099   0.000000  0.000000
+             4212.399       0.9538946         19099   3.682863  5.224231
+             4197.368       0.9791507         19099  63.661318 34.819172

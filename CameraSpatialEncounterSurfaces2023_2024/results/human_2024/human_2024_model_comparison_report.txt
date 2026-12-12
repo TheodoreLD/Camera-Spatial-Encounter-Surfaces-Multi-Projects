@@ -1,15 +1,15 @@
 Model comparison:
   Purpose: compare spatial Poisson, NB, and ZINB month models to check whether overdispersion or zero inflation is needed.
   Lower WAIC/DIC is better, but spatial block CV and PPC diagnostics should be given more weight than information criteria alone.
-                 model                 family spatial note      dic     p_dic
-      nb_spatial_month              nbinomial    TRUE <NA> 2037.163  60.03671
-    zinb_spatial_month zeroinflatednbinomial1    TRUE <NA> 2040.563  60.54626
- poisson_spatial_month                poisson    TRUE <NA> 2188.885 -89.17641
+                 model                 family spatial note      dic      p_dic
+      nb_spatial_month              nbinomial    TRUE <NA> 1907.901   60.26408
+    zinb_spatial_month zeroinflatednbinomial1    TRUE <NA> 1908.695   60.48850
+ poisson_spatial_month                poisson    TRUE <NA> 2060.746 -134.45148
      waic    p_waic marginal_loglik cpo_failure_rate zi_prob_mean nb_size_mean
- 2037.406  51.39480       -1095.017      0.000000000           NA     6.505727
- 2040.339  51.43197       -1099.416      0.000000000  0.003974684     6.504328
- 2843.607 318.20465       -1355.491      0.005813953           NA           NA
- spatial_range_mean_m spatial_sd_mean mesh_vertices delta_waic  delta_dic
-             1203.713        1.058450         33512   0.000000   0.000000
-             1203.830        1.058458         33512   2.933473   3.400174
-             1211.597        1.095925         33512 806.201283 151.722623
+ 1910.414  53.11770       -1033.348        0.0000000           NA     4.142510
+ 1911.070  53.14182       -1035.667        0.0000000   0.01251694     4.343995
+ 2960.980 409.44638       -1343.594        0.1104651           NA           NA
+ spatial_range_mean_m spatial_sd_mean mesh_vertices  delta_waic   delta_dic
+             1192.639        1.445920         33512    0.000000   0.0000000
+             1195.431        1.434764         33512    0.655556   0.7934676
+             1220.373        1.464349         33512 1050.566408 152.8448742

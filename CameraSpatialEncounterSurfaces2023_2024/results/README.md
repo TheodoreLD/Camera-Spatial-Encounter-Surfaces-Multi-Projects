@@ -18,24 +18,24 @@ Each filename starts with the survey prefix. The following tables and GIS layers
 
 ## Encounter-rate and uncertainty maps
 
-`_final_predicted_events_per_100_days_{mean,sd,cv,q025,q975}.tif` gives five cell-aligned GeoTIFFs. The same joint posterior draws provide the mean, SD and pointwise 2.5th and 97.5th percentiles of the expected rate per 100 camera-days. The CV is the unitless ratio of SD to mean. The two quantile maps give a pointwise 95% credible interval. A future count includes separate observation variation.
+`_final_predicted_events_per_100_days_{median,interval_width,relative_interval_width,q025,q975}.tif` gives five cell-aligned GeoTIFFs. The same joint posterior draws provide the posterior median and pointwise 2.5th and 97.5th percentiles of the expected rate per 100 camera-days. Absolute interval width is the difference between those percentiles. Relative width divides that difference by the median. The two quantile maps give a pointwise 95% credible interval. A future count includes separate observation variation.
 
-`_final_event_frequency_{mean,sd,cv}.png` gives a preview of the mean and uncertainty layers. Camera dots show the sampling network. Each image interpolates between cells and caps colours at its own 98th percentile. A common stretch on the uncapped GeoTIFFs is needed for quantitative visual comparisons. Road grids have 150 m cells and the forest grid has 60 m cells, in EPSG:32634.
+`_final_event_frequency_{median,interval_width,relative_interval_width}.png` gives previews of the posterior median and both interval widths. Camera dots show the sampling network. Each image interpolates between cells and caps colours at its own 98th percentile. A common stretch on the uncapped GeoTIFFs is needed for quantitative visual comparisons. Road grids have 150 m cells and the forest grid has 60 m cells, in EPSG:32634.
 
 `_annualization_weights.csv` records `month`, `effort_days` and `weight`. The joint-draw maps combine month-specific rates using each month’s share of total survey effort. March-only runs have weight 1 and no estimated month effect.
 
 ## Hotspot comparison
 
 - `_hotspot_methods.txt` records the grid size, number of distinct specifications, draw count, decision thresholds, independently fitted nonspatial rate and common-core area.
-- `_hotspot_scenarios.csv` identifies the distinct fit behind each scenario name. It gives each fit's upper-decile cutoff, number of qualifying cells, overlap with the reference and rank correlation of the means across all cells. For Jaccard overlap, 1 means identical sets, 0 means disjoint sets and an empty union is undefined.
+- `_hotspot_scenarios.csv` identifies the distinct fit behind each scenario name. It gives each fit's upper-decile cutoff, number of qualifying cells, overlap with the reference and rank correlation of the medians across all cells. For Jaccard overlap, 1 means identical sets, 0 means disjoint sets and an empty union is undefined.
 - `_hotspot_regions.csv` has one row per reference upper-decile region and per surviving connected component. It identifies the reference parent for each component, area in km², surviving fraction and centroid in projected metres. Four-neighbour connectivity joins cells sharing an edge. A centroid summarises a region's cells and can fall outside an irregular region.
 - `_hotspot_stability.tif` is the common-grid multiband raster. Open individual bands using the guide below. A zero in `common_core` is a valid result inside the surveyed map extent. Outside cells are missing.
 
-The four camera-support columns apply to common-core regions. `heldout_cameras` counts distinct camera locations inside the region. `spatial_lower_abs_rate_error`, `nonspatial_lower_abs_rate_error` and `tied_abs_rate_error` partition those cameras by which model predicted their observed events per 100 camera-days more closely in the matched held-out fold. A zero total means there was no camera in that core. The full dataset determined the region boundaries, so these counts describe local agreement after region selection. Independent confirmation would require new cameras or region selection repeated inside the training folds.
+The four camera-support columns apply to common-core regions. `heldout_cameras` counts distinct camera locations inside the region. `spatial_lower_abs_rate_error`, `nonspatial_lower_abs_rate_error` and `tied_abs_rate_error` partition those cameras by which model predicted their observed events per 100 camera-days more closely in the matched held-out fold. A zero total means there was no camera in that core. The full dataset determined the region boundaries, so these counts describe local agreement after region selection. The training-hotspot table evaluates reference-model upper-decile selections made separately inside each training fold.
 
 | Raster band | Meaning |
 | --- | --- |
-| `ref_top` | 1 for reference-fit cells at or above the 90th percentile of posterior mean encounter rates. |
+| `ref_top` | 1 for reference-fit cells at or above the 90th percentile of posterior median encounter rates. |
 | `ref_strong` | 1 for reference upper-decile cells meeting the baseline-exceedance probability criterion. |
 | `top_fraction` | Fraction of distinct model specifications placing that cell in the upper decile. |
 | `strong_fraction` | Fraction of distinct specifications meeting both the rank and the baseline-exceedance criteria. |
@@ -51,7 +51,9 @@ Every sensitivity fit uses the same geographic grid and survey-period target. Id
 
 | File suffix | Contents |
 | --- | --- |
-| `_matched_spatial_block_cv_scores.csv` | Spatial and nonspatial scores on matched geographic folds, with per-fold and pooled summaries for deployment-month rows and cameras. Compare predictive density, RMSE, predictive interval coverage, width and interval score. The camera scores also include rank correlation and top-quarter recovery. Check effective-draw counts when interpreting predictive densities. |
+| `_matched_spatial_block_cv_scores.csv` | Spatial and nonspatial scores on matched geographic folds, with per-fold and pooled summaries for deployment-month rows and cameras. Compare predictive density, RMSE, predictive interval coverage, width and interval score. The camera scores include within-fold rank correlation, top-quarter recovery and pairwise concordance. Check effective-draw counts when interpreting predictive densities. |
+| `_training_hotspot_validation.csv` | Held-out cameras, effort and observed counts inside training-selected upper-decile cells and in the rest of the training footprint, by fold and pooled. |
+| `_input_audit.csv` | Aggregate reconciliation of input and modeled event counts. The forest audit also reports overlapping deployment-days. The run manifest and monthly summary report modeled effort. |
 | `_final_spatial_block_cv_summary.csv` | Selected pooled spatial-model metrics. Use the matched scores table for both models and individual geographic folds. |
 | `_validation_report.txt`, `_run_manifest.csv` | Run-level sample sizes, model, diagnostic gate and profile. |
 | `_model_comparison.csv`, `_model_comparison_report.txt`, `_model_choice_report.txt` | Candidate likelihoods, WAIC, DIC, CPO failure rate and the rationale for the selected family. |
@@ -61,4 +63,4 @@ Every sensitivity fit uses the same geographic grid and survey-period target. Id
 | `_<model>_posterior_predictive_check.csv`, `_science_checks_summary.txt` | Posterior predictive checks and study diagnostic summaries. |
 | `_<model>_temporal_autocorrelation_report.txt`, `_exploratory_timing_vs_northing.csv` | Temporal residual checks and the exploratory test of deployment timing versus northing. |
 
-The full runner output also includes the prediction grid and held-out row and camera predictions. The cross-survey summary script checks all seven sets of results, including the cellwise SD/mean identity, region areas, centroids, common-core masks and matched folds. [Report generator](../scripts/summarize_hotspot_results.R)
+The full runner output also includes the prediction grid and held-out row and camera predictions. The cross-survey summary script checks all seven sets of results, including the cellwise median, credible limits and interval-width identities, region areas, centroids, common-core masks and matched folds. [Report generator](../scripts/summarize_hotspot_results.R)

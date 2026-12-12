@@ -2,18 +2,18 @@ Mesh sensitivity:
   Purpose: check whether spatial hyperparameters and information criteria are stable under finer/coarser SPDE meshes.
   This is a diagnostic, not an automatic model-selection rule.
               model    family spatial    note      dic    p_dic     waic
- final_current_mesh nbinomial    TRUE current 2037.161 60.03611 2037.404
-   final_finer_mesh nbinomial    TRUE   finer 2037.113 60.10216 2037.307
- final_coarser_mesh nbinomial    TRUE coarser 2037.257 60.11264 2037.476
+ final_current_mesh nbinomial    TRUE current 1907.902 60.26487 1910.414
+   final_finer_mesh nbinomial    TRUE   finer 1907.899 60.22227 1910.415
+ final_coarser_mesh nbinomial    TRUE coarser 1907.695 60.30630 1910.148
    p_waic marginal_loglik cpo_failure_rate zi_prob_mean nb_size_mean
- 51.39381       -1095.017                0           NA     6.505715
- 51.41310       -1094.949                0           NA     6.502209
- 51.43750       -1095.187                0           NA     6.504739
+ 53.11821       -1033.348                0           NA     4.142493
+ 53.08395       -1033.330                0           NA     4.143814
+ 53.10469       -1033.142                0           NA     4.144181
  spatial_range_mean_m spatial_sd_mean mesh_vertices mesh_cutoff_m
-             1203.903        1.058472         33512         150.0
-             1168.831        1.076871         61752         105.0
-             1241.740        1.044686         17594         217.5
+             1192.613        1.445926         33512         150.0
+             1167.115        1.473700         67789         105.0
+             1274.060        1.424731         16090         217.5
  mesh_max_edge_inner_m mesh_max_edge_outer_m delta_waic
-                   300                  3000 0.09714201
-                   210                  2100 0.00000000
-                   435                  4350 0.16971231
+                   300                  3000  0.2659729
+                   210                  2100  0.2665854
+                   435                  4350  0.0000000

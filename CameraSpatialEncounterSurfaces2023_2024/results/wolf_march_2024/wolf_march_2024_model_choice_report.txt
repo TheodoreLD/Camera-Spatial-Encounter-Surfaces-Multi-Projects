@@ -1,15 +1,16 @@
 Final model-choice report:
 
 Configured final model: poisson_spatial, family = poisson.
+All candidates use an intercept and spatial field for this single-month survey.
 The configured final model is used for mapping, diagnostics, mesh sensitivity, and spatial CV.
 Use model comparison together with posterior predictive checks, spatial CV, residual diagnostics, prior sensitivity, and parsimony.
 
-Best WAIC model in the comparison table: poisson_spatial_month, WAIC = 432.38.
-Configured Poisson spatial-month WAIC = 432.38, DIC = 423.39.
-NB spatial-month WAIC = 438.02; delta(NB - Poisson) = 5.64.
-NB estimated negative-binomial size mean in comparison fit: 7.321.
-ZINB spatial-month WAIC = 440.20; delta(ZINB - Poisson) = 7.82.
+Lowest WAIC among candidate likelihoods: Poisson (432.65).
+Configured Poisson spatial WAIC = 432.65, DIC = 423.55.
+NB spatial WAIC = 438.21; delta(NB - Poisson) = 5.57.
+NB estimated negative-binomial size mean in comparison fit: 7.239.
+ZINB spatial WAIC = 440.44; delta(ZINB - Poisson) = 7.80.
 ZINB estimated zero-inflation probability mean in comparison fit: 0.031.
-ZINB estimated negative-binomial size mean in comparison fit: 7.435.
-Poisson spatial-month CPO failure rate = 0.690.
-Poisson spatial-month is the best WAIC model in the comparison set; retain it unless PPC/CV diagnostics fail.
+ZINB estimated negative-binomial size mean in comparison fit: 7.372.
+Poisson spatial CPO failure rate = 0.672.
+Poisson has the lowest WAIC among the fitted candidates. The validation report gives its predictive checks and held-out performance.

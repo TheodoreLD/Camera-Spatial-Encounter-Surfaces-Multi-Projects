@@ -8,33 +8,53 @@ cv_top_quarter <- function(x) {
   as.numeric(x > cutoff) + (x == cutoff) * (k - sum(x > cutoff)) / sum(x == cutoff)
 }
 
+cv_rank_scores <- function(cameras) {
+  # Only cameras predicted by the same fit form a ranking. The pooled scores
+  # combine fold statistics, so differences between training intercepts have no vote.
+  per_fold <- lapply(split(cameras, cameras$fold), function(cam) {
+    observed <- signif(cam$rate_obs, 12)
+    predicted <- signif(cam$rate_pred, 12)
+    rank_cor <- if (length(unique(observed)) > 1L && length(unique(predicted)) > 1L) {
+      cor(observed, predicted, method = "spearman")
+    } else NA_real_
+    top_obs <- cv_top_quarter(observed)
+    top_pred <- cv_top_quarter(predicted)
+    pair <- if (nrow(cam) >= 2L) utils::combn(seq_len(nrow(cam)), 2L) else matrix(integer(), 2L, 0L)
+    delta_obs <- sign(observed[pair[1L, ]] - observed[pair[2L, ]])
+    delta_pred <- sign(predicted[pair[1L, ]] - predicted[pair[2L, ]])
+    comparable <- delta_obs != 0
+    concordant <- (1 + delta_obs[comparable] * delta_pred[comparable]) / 2
+    data.frame(n = nrow(cam), rho = rank_cor, top_k = sum(top_pred),
+               hits = sum(top_pred * top_obs), chance_hits = sum(top_pred) * mean(top_obs),
+               pairs = sum(comparable), concordant = sum(concordant))
+  })
+  d <- do.call(rbind, per_fold)
+  ok <- is.finite(d$rho)
+  c(spearman_rate = if (any(ok)) weighted.mean(d$rho[ok], d$n[ok]) else NA_real_,
+    top_quarter_precision = sum(d$hits) / sum(d$top_k),
+    top_quarter_chance_precision = sum(d$chance_hits) / sum(d$top_k),
+    within_fold_concordance = if (sum(d$pairs)) sum(d$concordant) / sum(d$pairs) else NA_real_)
+}
+
 cv_scores <- function(rows, cameras) {
   rmse <- function(x) sqrt(mean(x^2))
   interval_score <- function(d) {
     mean((d$hi90 - d$lo90) + 20 * (pmax(d$lo90 - d$y, 0) + pmax(d$y - d$hi90, 0)))
   }
-  observed <- signif(cameras$rate_obs, 12)
-  predicted <- signif(cameras$rate_pred, 12)
-  rank_cor <- if (length(unique(observed)) > 1L && length(unique(predicted)) > 1L) {
-    cor(observed, predicted, method = "spearman")
-  } else NA_real_
-  top_obs <- cv_top_quarter(observed)
-  top_pred <- cv_top_quarter(predicted)
-  data.frame(
-    level = c(rep("model_row", 7), rep("camera", 10)),
-    metric = c("mean_log_predictive_density", "rmse_count", "rmse_rate_per100",
-               "coverage_90", "mean_interval_width_90_count", "mean_interval_score_90_count",
-               "min_predictive_density_effective_draws", "rmse_count", "rmse_rate_per100", "coverage_90",
-               "mean_interval_width_90_count", "mean_interval_score_90_count",
-               "spearman_rate", "top_quarter_precision", "top_quarter_chance_precision",
-               "mean_joint_log_predictive_density", "min_joint_predictive_density_effective_draws"),
-    value = c(mean(rows$lpd), rmse(rows$y - rows$Ey), rmse(rows$rate_obs - rows$rate_pred),
-              mean(rows$covered_90), mean(rows$hi90 - rows$lo90), interval_score(rows), min(rows$lpd_ess),
-              rmse(cameras$y - cameras$Ey), rmse(cameras$rate_obs - cameras$rate_pred),
-              mean(cameras$covered_90), mean(cameras$hi90 - cameras$lo90),
-              interval_score(cameras), rank_cor, sum(top_obs * top_pred) / sum(top_pred),
-              mean(top_obs), mean(cameras$joint_lpd), min(cameras$lpd_ess))
-  )
+  score <- function(d) c(rmse_count = rmse(d$y - d$Ey),
+                         rmse_rate_per100 = rmse(d$rate_obs - d$rate_pred),
+                         coverage_90 = mean(d$covered_90),
+                         mean_interval_width_90_count = mean(d$hi90 - d$lo90),
+                         mean_interval_score_90_count = interval_score(d))
+  row_scores <- c(mean_log_predictive_density = mean(rows$lpd), score(rows),
+                  min_predictive_density_effective_draws = min(rows$lpd_ess),
+                  n_predictive_density_ess_below_10 = sum(rows$lpd_ess < 10))
+  camera_scores <- c(score(cameras), cv_rank_scores(cameras),
+                     mean_joint_log_predictive_density = mean(cameras$joint_lpd),
+                     min_joint_predictive_density_effective_draws = min(cameras$lpd_ess),
+                     n_joint_predictive_density_ess_below_10 = sum(cameras$lpd_ess < 10))
+  data.frame(level = rep(c("model_row", "camera"), c(length(row_scores), length(camera_scores))),
+             metric = c(names(row_scores), names(camera_scores)), value = unname(c(row_scores, camera_scores)))
 }
 
 cv_logpmf <- function(y, mu, p, family, size) {
@@ -179,6 +199,50 @@ cv_predictor_reader <- function(fit, nsim, seed, selection, sample_batch = 32L) 
   }
 }
 
+# Select upper-decile cells on the training cameras' buffered footprint. Held-out
+# responses and coordinates enter only after the training map and cutoff are fixed.
+cv_training_hotspot <- function(fit, field, train_locations, train_dat, test_sites,
+                                settings, family, nsim, seed, design_months) {
+  train_sf <- sf::st_as_sf(as.data.frame(train_locations), coords = 1:2, crs = EPSG_UTM)
+  grid <- prediction_grid(train_sf, settings)
+  xy <- sf::st_coordinates(grid)[, 1:2, drop = FALSE]
+  settings$design_months <- design_months
+  map <- joint_rate_map_summary(fit, field$mesh, xy, train_dat, settings, family, nsim = nsim,
+                                seed = seed, sample_batch = hotspot_draw_batch(field$mesh))
+  cutoff <- unname(quantile(map$median, 0.9, type = 7))
+  mask <- terra::rast(data.frame(x = xy[, 1], y = xy[, 2], high = as.integer(map$median >= cutoff)),
+                      type = "xyz", crs = sf::st_crs(grid)$wkt)
+  test_xy <- sf::st_coordinates(camera_to_utm(test_sites))
+  cell <- terra::cellFromXY(mask, test_xy)
+  selected <- terra::values(mask, mat = FALSE)[cell]
+  data.frame(plotID = as.character(test_sites$plotID), training_hotspot = as.logical(selected))
+}
+
+cv_hotspot_validation <- function(spatial, baseline) {
+  j <- match(spatial$plotID, baseline$plotID)
+  if (anyNA(j) || any(spatial$fold != baseline$fold[j])) stop("Unmatched hotspot-validation cameras.")
+  spatial$baseline_expected <- baseline$Ey[j]
+  pieces <- lapply(split(spatial, spatial$fold), function(cam) {
+    hot <- which(cam$training_hotspot)
+    bg <- which(!cam$training_hotspot)
+    tab <- data.frame(fold = as.character(cam$fold[1L]), n_heldout_cameras = nrow(cam),
+                      n_in_training_domain = length(hot) + length(bg),
+                      n_in_training_hotspot = length(hot), n_in_training_background = length(bg),
+                      hotspot_events = sum(cam$y[hot]), hotspot_effort_days = sum(cam$effort_days[hot]),
+                      background_events = sum(cam$y[bg]), background_effort_days = sum(cam$effort_days[bg]),
+                      hotspot_nonspatial_predicted = sum(cam$baseline_expected[hot]),
+                      background_nonspatial_predicted = sum(cam$baseline_expected[bg]))
+    tab
+  })
+  folds <- do.call(rbind, pieces)
+  total <- data.frame(fold = "pooled", as.list(colSums(folds[, -1L, drop = FALSE])))
+  result <- rbind(folds, total)
+  rate <- function(events, effort) ifelse(effort > 0, 100 * events / effort, NA_real_)
+  result$hotspot_rate_per100 <- rate(result$hotspot_events, result$hotspot_effort_days)
+  result$background_rate_per100 <- rate(result$background_events, result$background_effort_days)
+  result
+}
+
 cv_fit_fold <- function(dat, test, fixed, fixed_prior, family, spatial, train_locations,
                         row_locations, settings, nsim, seed) {
   y <- dat$wolf_events
@@ -238,12 +302,8 @@ cv_fit_fold <- function(dat, test, fixed, fixed_prior, family, spatial, train_lo
     if (anyNA(take)) stop("Unable to match sampled predictors to held-out rows.")
     # The reader returns natural-scale hyperparameters paired with this LP.
     # A missing parameter would change the forecast distribution, so fail here.
-    p <- if (is_zi(family)) sample_hyper_vector(draws, PAT_ZPROB, NA_real_) else rep(0, length(j))
-    size <- if (is_nb(family)) sample_hyper_vector(draws, PAT_NB_SIZE, NA_real_) else rep(NA_real_, length(j))
-    if (any(!is.finite(p) | p < 0 | p >= 1) ||
-        (is_nb(family) && any(!is.finite(size) | size <= 0))) {
-      stop("Could not resolve valid natural-scale hyperparameter draws for ", family, ".")
-    }
+    p <- extract_pi_samples(fit, draws, family)
+    size <- extract_size_samples(fit, draws, family)
     for (b in seq_along(draws)) {
       v <- as.numeric(draws[[b]]$latent[take, 1])
       eta <- if (spatial) v else drop(fixed_test %*% v)
@@ -259,7 +319,8 @@ cv_fit_fold <- function(dat, test, fixed, fixed_prior, family, spatial, train_lo
   summarize <- function(y, effort, means, sim) {
     lo <- apply(sim, 1, quantile, probs = 0.05, type = 1, names = FALSE)
     hi <- apply(sim, 1, quantile, probs = 0.95, type = 1, names = FALSE)
-    Ey <- rowMeans(means)
+    # Median of the latent expected count at the held-out exposure.
+    Ey <- matrixStats::rowMedians(means)
     data.frame(y = y, Ey = Ey, effort_days = effort, rate_obs = 100 * y / effort,
                rate_pred = 100 * Ey / effort, lo90 = lo, hi90 = hi,
                covered_90 = y >= lo & y <= hi)
@@ -274,6 +335,16 @@ cv_fit_fold <- function(dat, test, fixed, fixed_prior, family, spatial, train_lo
                    summarize(summed[, 1], summed[, 2], rowsum(means, ids), rowsum(sim, ids)),
                    joint_lpd = apply(joint_loglik, 1, log_mean_exp),
                    lpd_ess = cv_density_ess(joint_loglik))
+  if (spatial) {
+    # Only coordinates and identifiers are used to locate held-out cameras.
+    test_sites <- dat[test, ] %>% group_by(plotID) %>%
+      summarise(longitude = mean(longitude), latitude = mean(latitude), .groups = "drop")
+    membership <- cv_training_hotspot(fit, field, train_locations, dat[-test, ], test_sites,
+                                       settings, family, nsim, seed + 2L, sort(unique(dat$month)))
+    idx <- match(cameras$plotID, membership$plotID)
+    if (anyNA(idx)) stop("Missing training-map classification for a held-out camera.")
+    cameras$training_hotspot <- membership$training_hotspot[idx]
+  }
   list(row = rows, camera = cameras,
        mesh_outer_offset_m = if (spatial) projected$outer_offset_m else NA_real_,
        mesh_expanded = if (spatial) projected$expanded else NA)
@@ -346,6 +417,8 @@ matched_spatial_block_cv <- function(model_dat, settings, family, K = CV_K,
     readr::write_csv(x, path_out(paste0(SURVEY_PREFIX, "_", suffix, ".csv")))
   }
   out(scores, "matched_spatial_block_cv_scores")
+  hotspot_validation <- cv_hotspot_validation(results$spatial$camera, results$nonspatial$camera)
+  out(hotspot_validation, "training_hotspot_validation")
   # Retain the published schema for the three original spatial CV products.
   spatial <- results$spatial
   spatial$row <- spatial$row[, c("fold", "plotID", "deploymentID", "month", "y", "Ey",
@@ -360,6 +433,7 @@ matched_spatial_block_cv <- function(model_dat, settings, family, K = CV_K,
   out(spatial$camera, "final_spatial_block_cv_camera")
   out(spatial$summ, "final_spatial_block_cv_summary")
   spatial$paired_camera_rates <- cv_pair_camera_rates(results$spatial$camera, results$nonspatial$camera)
+  spatial$training_hotspot_validation <- hotspot_validation
   spatial$matched_scores <- scores
   spatial
 }
