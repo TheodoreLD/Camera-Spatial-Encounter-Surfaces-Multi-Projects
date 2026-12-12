@@ -9,11 +9,11 @@ Science-check summary, ordered workflow:
   Use this screen to decide which priors need explicit sensitivity reruns.
 
 3. Prior sensitivity:
-  Prior-sensitivity WAIC range across variants: 933.42 to 933.89.
+  Prior-sensitivity WAIC range across variants: 933.39 to 933.93.
   The hotspot scenarios and region tables quantify the spatial stability across priors.
 
 4. Mesh sensitivity:
-  Mesh-sensitivity WAIC range across variants: 933.33 to 933.64.
+  Mesh-sensitivity WAIC range across variants: 933.46 to 933.64.
   The hotspot stability raster identifies the cells retained across all assessed meshes and priors.
 
 5. Full-map prediction domain:
