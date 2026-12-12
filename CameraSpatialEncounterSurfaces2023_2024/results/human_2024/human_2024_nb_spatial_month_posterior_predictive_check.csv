@@ -1,7 +1,7 @@
 level,stat,observed,sim_median,sim_q025,sim_q975,pass,method
-model_row,total_events,6781,6578.5,5886.475,7551.525,TRUE,joint_posterior
-model_row,zero_fraction,0.005813953488372093,0.09302325581395349,0.06686046511627906,0.12209302325581395,FALSE,joint_posterior
-model_row,max_count,493,380,221.47500000000002,699.5249999999999,TRUE,joint_posterior
-camera,total_events,6781,6578.5,5886.475,7551.525,TRUE,joint_posterior
-camera,zero_fraction,0,0,0,0,TRUE,joint_posterior
-camera,max_count,1394,1192,774.425,1868.5249999999999,TRUE,joint_posterior
+model_row,total_events,6304,6180,5248.424999999999,7322.874999999998,TRUE,joint_posterior
+model_row,zero_fraction,0.22093023255813954,0.1744186046511628,0.14244186046511628,0.20930232558139536,FALSE,joint_posterior
+model_row,max_count,493,423,210,983.0499999999997,TRUE,joint_posterior
+camera,total_events,6304,6180,5248.424999999999,7322.874999999998,TRUE,joint_posterior
+camera,zero_fraction,0.03333333333333333,0.016666666666666666,0,0.05,TRUE,joint_posterior
+camera,max_count,1388,1240,672.325,2221.2499999999986,TRUE,joint_posterior
